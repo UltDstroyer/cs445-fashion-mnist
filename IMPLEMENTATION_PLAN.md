@@ -6,7 +6,7 @@ Alex Furlich and Lena Fauntleroy, CS 445. Drafted with AI assistance (Claude) on
 
 **Research question:** Does adding an agreement or stability condition to confidence-threshold early exiting improve the tradeoff between accuracy and computation on Fashion-MNIST, as measured by macro-F1 on held-out test images?
 
-**Status (December 7, 2026):** the checkpoint has been submitted. Work is on main of [the repo](cs445-adaptive-recurrence/) in the class repository (Alex-Experimental-start has been merged). Phase A is done except training the five final seeds. Steps 9–11 are done, including BEEM and the EEFP confidence corrector (December 7, 2026). Next: the freeze (step 12), then the one-time test evaluation. The end product is a poster of results; process details are explained verbally at the session.
+**Status (December 7, 2026):** the checkpoint has been submitted. Work is on main of [the repo](cs445-adaptive-recurrence/) in the class repository (Alex-Experimental-start has been merged). Phase A is done except training the five final seeds. Steps 9–11 are done, including BEEM and the EEFP confidence corrector (December 7, 2026). The freeze (step 12) was made on December 7, 2026 (tag freeze). Next: the one-time test evaluation (step 13). The end product is a poster of results; process details are explained verbally at the session.
 
 > **Test images are for one final evaluation only (step 13).** Score validation images during development.
 
@@ -297,10 +297,17 @@ All outputs are gitignored and regenerated with the README commands.
 
 ### Step 12: Freeze
 
-- [ ] Commit the settings, the definition of "helps" and the analysis code
-- [ ] Tag the commit
+- [x] Commit the settings, the definition of "helps" and the analysis code (frozen/, built by freeze.py from commit 1ae04aa)
+- [x] Tag the commit (tag freeze)
 
-*Done when:* nothing that affects results remains to be decided.
+*Done when:* nothing that affects results remains to be decided. (Met December 7, 2026, confirmed by Alex: grid-neighbor interpolation is the method of record, and "helps" stays as in section 1.3.)
+
+**What is frozen** (frozen/, checked by SHA-256 in frozen/MANIFEST.json):
+- settings.json: the recorded settings for all 7 rules (fixed exit, confidence only, patience, confidence + agreement, confidence + stability, BEEM, EEFP corrector) × 5 seeds × 3 budgets, including BEEM's validation weights; the budgets, with 60% primary; and the definition of "helps."
+- The five trained correctors and the five network checkpoints (cnn_final_seed0–4). The test outputs must come from these checkpoints.
+- final.py, the step 13 evaluation: it applies the frozen settings without retuning and compares every rule with confidence only on the same test images.
+
+Analyses still to be written for section 5 (per-class F1, calibration, exit histograms, examples, latency) describe the frozen rules; they must not change any frozen setting or the definition of "helps." The validation-to-test gap and test compute are already computed by final.py.
 
 ### Step 13: Evaluate on test once
 

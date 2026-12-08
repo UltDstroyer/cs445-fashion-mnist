@@ -1,0 +1,28 @@
+{
+ "built_from_commit": "1ae04aaf3ffd86a337ab6a311297e4c7e65af60a",
+ "files": {
+  "frozen/checkpoints/cnn_final_seed0.pt": "7aae33975afd3447ea97e603d4aa5c46687c4cb3128d223eeee6711c7cbf4bf3",
+  "frozen/checkpoints/cnn_final_seed1.pt": "d016ae87add6ea84e19e9268aadd968fd63eee54da7f59d251450be96328bf11",
+  "frozen/checkpoints/cnn_final_seed2.pt": "b44b8992780ac6efea15fb2957621834e75b52c9d94d3ed0481cde7d9ccc5268",
+  "frozen/checkpoints/cnn_final_seed3.pt": "8d4afc5d2d912e77054dd943a599eb32b0b58d708cf2cf560b679e13ecf43428",
+  "frozen/checkpoints/cnn_final_seed4.pt": "daf683d852fd0d0eced9637445a619b3a0610d4d153ccffef47de4d0a1f4fbd5",
+  "frozen/correctors/cnn_final_seed0_correctors.npz": "08f1c68d0dccd47610013b85dcbc494216fe95ebeea7a458e845d74da64afafe",
+  "frozen/correctors/cnn_final_seed1_correctors.npz": "5ed85fab99061aa88943137a2f9f7acaa583851fe276f1cdecbbf79d8e1a7020",
+  "frozen/correctors/cnn_final_seed2_correctors.npz": "d86608b82a87e058de4fa7f98c7a26c75eac85caf046176191bbf54e5e66e87c",
+  "frozen/correctors/cnn_final_seed3_correctors.npz": "e056baee661d7dd5071bd22eca1ec3b5dd94c60381305bb2cfac63a46397d078",
+  "frozen/correctors/cnn_final_seed4_correctors.npz": "9feb480d6f9ba28abdc0437cb8da63c698378be5763695748cd1e8ec1e9d9952",
+  "frozen/settings.json": "c9fa7ebcd5debcc10e093fdd823cbd810f2dab3f2973ffac387ba8508bd2eb04"
+ },
+ "validation_outputs": {
+  "results/cnn_final_seed0_val_outputs.npz": "d00e34a331a6546eee932a3af5d29faa4bdd4d04ffb8f7a0022df8e8a80277df",
+  "results/cnn_final_seed1_val_outputs.npz": "9eef86a438d7805fa7f21372a4d31686754e6db91d2af3aaf14991cd0644df06",
+  "results/cnn_final_seed2_val_outputs.npz": "4efc9e7617bc5263e4979db3511a1ca0e8b95adf23716dc7855785aa96df66ce",
+  "results/cnn_final_seed3_val_outputs.npz": "b13f8d6488f121d0ab7554d0d6a6d45b6f72ca4c4bc203b10a69d4b65d8890fb",
+  "results/cnn_final_seed4_val_outputs.npz": "e9bc411f7f8b131472837485a5d24831c40643ce601b42cced1d60f57802df38"
+ },
+ "versions": {
+  "python": "3.12.14",
+  "numpy": "2.5.5",
+  "torch": "2.15.0"
+ }
+}
