@@ -146,6 +146,19 @@ The official test images are for the single final evaluation. evaluate.py
 refuses --split test unless --confirm-final-test is also given, and never
 overwrites an existing test output.
 
+## The five final seeds
+
+The results use seeds 0-4, all trained for 30 epochs with the same split on one
+Apple-silicon Mac GPU (mps), each followed by its validation outputs (macOS/zsh):
+
+    for s in 0 1 2 3 4; do
+      .venv/bin/python train.py --seed $s --epochs 30 --patience 0 --split-seed 7 --device mps --out checkpoints/cnn_final_seed$s.pt
+      .venv/bin/python evaluate.py --checkpoint checkpoints/cnn_final_seed$s.pt --split val --device mps
+    done
+
+Each seed takes about 1.1 minutes on an M5 Max. Training seed 0 twice gave
+identical logits, so on this setup the runs repeat exactly.
+
 ## Baselines and the confidence sweep
 
     .venv\Scripts\python.exe logistic.py

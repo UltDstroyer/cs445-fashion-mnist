@@ -129,7 +129,7 @@ The primary budget is 60%. Results at 40% and 80% are secondary.
 - [x] Commit and push the CNN
 - [x] Train for 30 epochs (decided by Alex, November 22, 2026)
 - [x] Two ways to train: GPU (--device auto picks cuda or mps; about 2 minutes per seed on Alex's Mac) and CPU for slower computers (--device cpu --threads 2, with --resume after an interruption)
-- [ ] Train all five final seeds on one computer and device (GPU and CPU numbers differ slightly for the same seed). Decided December 7, 2026: Alex's Mac GPU (mps). Done in step 10.
+- [x] Train all five final seeds on one computer and device (GPU and CPU numbers differ slightly for the same seed). Decided December 7, 2026: Alex's Mac GPU (mps). Done in step 10.
 - [x] Commit and push the training options
 
 *Done when:* one seed trains and the time for five seeds can be estimated. (Met November 22, 2026 for the MLP. For the 30-epoch CNN: about 2 minutes per seed on Alex's Mac GPU, so about 10 minutes for five seeds.)
@@ -241,10 +241,21 @@ All outputs are gitignored and regenerated with the README commands.
 
 ### Step 10: Train five seeds
 
-- [ ] Train seeds 0–4 for 30 epochs with identical settings, the same split, and on one computer and device
-- [ ] Save a checkpoint, history and validation outputs for each (evaluate.py from step 5)
+- [x] Train seeds 0–4 for 30 epochs with identical settings, the same split, and on one computer and device (Alex's Mac GPU, checkpoints/cnn_final_seed0–4.pt)
+- [x] Save a checkpoint, history and validation outputs for each (results/cnn_final_seed0–4_val_outputs.npz)
 
-*Done when:* all five runs can be reproduced from documented commands.
+*Done when:* all five runs can be reproduced from documented commands. (Met December 7, 2026: the commands are in the README; retraining seed 0 reproduced the earlier seed-0 run's logits exactly. About 1.1 minutes per seed.)
+
+**Validation macro-F1 by exit, five seeds:**
+
+| Exit | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| Compute (fixed exit) | 11% | 21% | 32% | 38% | 48% | 58% | 69% | 79% | 90% | 100% |
+| Mean | 0.762 | 0.813 | 0.841 | 0.886 | 0.904 | 0.908 | 0.910 | 0.909 | 0.909 | 0.909 |
+| SD | 0.014 | 0.004 | 0.008 | 0.004 | 0.003 | 0.003 | 0.004 | 0.004 | 0.005 | 0.005 |
+
+- Accuracy levels off after exit 6 (58% of compute): exits 7–10 differ by at most 0.001 on average. At the 60% and 80% budgets every sensible rule should be near the ceiling, so differences between rules are most likely at 40%.
+- Best epochs were 27–30, so validation scores were still creeping up at the end of training. Training stays at 30 epochs, as decided.
 
 ### Step 11: Tune on validation
 
