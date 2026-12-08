@@ -11,7 +11,9 @@ import sweep
 import train
 from exit_outputs import ExitOutputs, load_exit_outputs
 from model import MultiExitCNN
-from rules import confidence_exits, first_stop, fixed_exit, never_stop, predictions_at, score
+from rules import (confidence_agreement_exits, confidence_exits, confidence_stability_exits, first_stop,
+                   fixed_exit, largest_probability_change, never_stop, patience_exits, predictions_at, score,
+                   unchanged_transitions)
 
 CNN_COUNTS = {"stem": 28_224, "blocks": [451_584] * 3 + [250_880] + [451_584] * 6, "heads": [160] * 3 + [320] * 7}
 
@@ -40,6 +42,98 @@ def test_confidence_rule_on_hand_written_probabilities():
     assert predictions_at(probabilities, np.array([2, 3, 2])).tolist() == [0, 0, 1]
     assert never_stop(3, 3).tolist() == [3, 3, 3]
     assert fixed_exit(3, 1).tolist() == [1, 1, 1]
+
+
+def _from_classes(classes, confidences):
+    """Two-class probabilities with the given predicted class and top probability at each exit."""
+    classes, confidences = np.array(classes), np.array(confidences, dtype=float)
+    top_is_0 = classes == 0
+    p0 = np.where(top_is_0, confidences, 1 - confidences)
+    return np.stack([p0, 1 - p0], axis=-1)
+
+
+# Predicted classes and confidences for four images over five exits.
+CLASSES = [
+    [0, 0, 0, 0, 0],  # agrees from the start
+    [0, 1, 1, 0, 0],  # changes at exits 2 and 4
+    [1, 0, 1, 0, 1],  # changes at every exit
+    [0, 0, 1, 1, 1],  # one change, at exit 3
+]
+CONFIDENCES = [
+    [0.60, 0.70, 0.95, 0.96, 0.97],
+    [0.90, 0.95, 0.60, 0.97, 0.99],
+    [0.99, 0.99, 0.99, 0.99, 0.99],
+    [0.55, 0.92, 0.80, 0.93, 0.94],
+]
+
+
+def test_unchanged_transitions_counts_runs_of_the_same_class():
+    probabilities = _from_classes(CLASSES, CONFIDENCES)
+    assert unchanged_transitions(probabilities).tolist() == [
+        [0, 1, 2, 3, 4],
+        [0, 0, 1, 0, 1],
+        [0, 0, 0, 0, 0],
+        [0, 1, 0, 1, 2],
+    ]
+
+
+def test_patience_rule_on_hand_written_examples():
+    probabilities = _from_classes(CLASSES, CONFIDENCES)
+    # p transitions unchanged means p + 1 exits agree; never satisfied: last exit (5).
+    assert patience_exits(probabilities, 1).tolist() == [2, 3, 5, 2]
+    assert patience_exits(probabilities, 2).tolist() == [3, 5, 5, 5]
+    assert patience_exits(probabilities, 3).tolist() == [4, 5, 5, 5]
+    assert patience_exits(probabilities, 4).tolist() == [5, 5, 5, 5]
+    # Patience 1 could stop at exit 2 even with min_exit 1: exit 1 has no previous exit.
+    assert patience_exits(probabilities, 1, min_exit=1).tolist() == [2, 3, 5, 2]
+    with pytest.raises(ValueError):
+        patience_exits(probabilities, 0)
+
+
+def test_confidence_agreement_rule_on_hand_written_examples():
+    probabilities = _from_classes(CLASSES, CONFIDENCES)
+    # Image 1: 0.70 at exit 2 is too low, 0.95 at exit 3 agrees -> 3.
+    # Image 2: exit 2 is confident but changed class; exit 3 agrees but 0.60; exit 4 changed; exit 5 -> 5.
+    # Image 3: always confident, never agrees -> last exit. Confidence only would stop it at exit 2.
+    # Image 4: exit 2 agrees at 0.92 -> 2.
+    assert confidence_agreement_exits(probabilities, 0.9).tolist() == [3, 5, 5, 2]
+    assert confidence_exits(probabilities, 0.9).tolist() == [3, 2, 2, 2]
+    # Threshold 0 leaves agreement alone: the first exit that repeats the previous class.
+    assert confidence_agreement_exits(probabilities, 0.0).tolist() == [2, 3, 5, 2]
+    assert confidence_agreement_exits(probabilities, 1.01).tolist() == [5, 5, 5, 5]
+
+
+def test_confidence_stability_rule_on_hand_written_examples():
+    probabilities = _from_classes(CLASSES, CONFIDENCES)
+    change = largest_probability_change(probabilities)
+    assert np.isinf(change[:, 0]).all()
+    # Image 1 exit 3: top class 0 moved 0.70 -> 0.95.
+    assert change[0, 1:].tolist() == pytest.approx([0.10, 0.25, 0.01, 0.01])
+    # Image 4: exit 2 moved 0.37 (too much for 0.1); exit 4 moved 0.13, exit 5 0.01 -> 5.
+    assert confidence_stability_exits(probabilities, 0.9, 0.1).tolist() == [4, 5, 5, 5]
+    assert confidence_stability_exits(probabilities, 0.9, 0.3).tolist() == [3, 5, 5, 4]
+    # Image 3's class flips move the probabilities by 0.98: it stops at exit 2 only if max_change allows that.
+    assert confidence_stability_exits(probabilities, 0.9, 0.99).tolist()[2] == 2
+    with pytest.raises(ValueError):
+        confidence_stability_exits(probabilities, 0.9, -0.1)
+
+
+def test_stability_with_max_change_one_is_confidence_only():
+    outputs = _random_outputs()
+    probabilities = outputs.probabilities()
+    for q in sweep.CONFIDENCE_THRESHOLDS:
+        assert np.array_equal(confidence_stability_exits(probabilities, q, 1.0), confidence_exits(probabilities, q))
+
+
+def test_new_rules_never_stop_before_exit_2_and_can_reproduce_the_last_exit():
+    outputs = _random_outputs()
+    probabilities = outputs.probabilities()
+    for exits in (patience_exits(probabilities, 1), confidence_agreement_exits(probabilities, 0.5),
+                  confidence_stability_exits(probabilities, 0.5, 0.2)):
+        assert exits.min() >= 2 and exits.max() <= 10
+    assert (patience_exits(probabilities, 9) == 10).all()
+    assert (confidence_agreement_exits(probabilities, 1.01) == 10).all()
+    assert (confidence_stability_exits(probabilities, 1.01, 1.0) == 10).all()
 
 
 def _random_outputs(seed=0, images=400):
@@ -95,6 +189,47 @@ def test_rules_on_saved_outputs_match_sequential_inference(tmp_path):
     expected = confidence_exits(probabilities, threshold)
     _, exits = model.predict_sequential(
         x, lambda n, history: history[:, -1].softmax(-1).amax(-1) >= threshold, min_exit=2)
+    assert exits.tolist() == expected.tolist()
+    assert len(set(expected.tolist())) > 1  # the check covers several different exits
+
+
+@pytest.mark.parametrize("name", ["patience", "agreement", "stability"])
+def test_new_rules_on_saved_outputs_match_sequential_inference(name):
+    """Each new rule picks the same exits from saved logits as when the network runs exit by exit."""
+    torch.manual_seed(0)
+    model = MultiExitCNN().eval()
+    # An untrained network's heads almost never agree, so patience would never stop.
+    # Mixing a shared classifier into every head makes neighbouring exits agree on some images.
+    with torch.no_grad():
+        for k, head in enumerate(model.heads):
+            head[4].weight.add_(model.heads[0 if k < 3 else 3][4].weight)
+            head[4].bias.zero_()
+    x = torch.randn(64, 1, 28, 28) * torch.rand(64, 1, 1, 1) * 3
+    with torch.no_grad():
+        saved = model(x).numpy()
+    probabilities = ExitOutputs(saved, np.zeros(64, dtype=np.int64), np.arange(64), {}).probabilities()
+    q = float(np.quantile(probabilities.max(-1)[:, 1:], 0.5))
+    delta = float(np.quantile(largest_probability_change(probabilities)[:, 1:], 0.5))
+
+    def agrees(history, p):
+        classes = history.argmax(-1)
+        return (classes[:, -p - 1:] == classes[:, -1:]).all(-1) if history.shape[1] > p else torch.zeros(
+            len(history), dtype=torch.bool)
+
+    def stop(n, history):
+        probs = history.softmax(-1)
+        if name == "patience":
+            return agrees(history, 2)
+        confident = probs[:, -1].amax(-1) >= q
+        if name == "agreement":
+            return confident & agrees(history, 1)
+        return confident & ((probs[:, -1] - probs[:, -2]).abs().amax(-1) <= delta)
+
+    expected = {"patience": patience_exits(probabilities, 2),
+                "agreement": confidence_agreement_exits(probabilities, q),
+                "stability": confidence_stability_exits(probabilities, q, delta)}[name]
+    with torch.no_grad():
+        _, exits = model.predict_sequential(x, stop, min_exit=2)
     assert exits.tolist() == expected.tolist()
     assert len(set(expected.tolist())) > 1  # the check covers several different exits
 

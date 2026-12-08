@@ -170,6 +170,16 @@ outputs unless --final-test is given. Stopping rules live in rules.py (numpy
 only); applying a rule to saved outputs picks the same exits as running the
 network one exit at a time.
 
+rules.py also has the rules being compared with confidence only. Each may stop
+from exit 2 onward and uses exit 10 if it never triggers:
+
+- patience (Zhou et al.): stop once the predicted class has been unchanged for p
+  transitions, so p + 1 exits in a row agree;
+- confidence + agreement: top probability at least q, and the class equals the
+  previous exit's;
+- confidence + stability: top probability at least q, and no class probability
+  moved more than delta since the previous exit (delta = 1 is confidence only).
+
 ## Figures
 
     .venv\Scripts\python.exe plots.py exits --series "CNN=results/multi_exit_val_outputs.npz" --logistic results/logistic_val_outputs.npz
@@ -236,5 +246,5 @@ evaluation, and tests. The research experiments and interpretation remain ongoin
 
 Claude (Anthropic) helped plan the early-exit experiments, removed the EEG code,
 and wrote the stratified split, the multi-exit MLP and CNN, multi-exit training,
-per-exit evaluation, compute accounting, the baselines and confidence sweep, the figures
-and their tests.
+per-exit evaluation, compute accounting, the baselines and confidence sweep, the figures,
+the patience, confidence + agreement and confidence + stability rules, and their tests.

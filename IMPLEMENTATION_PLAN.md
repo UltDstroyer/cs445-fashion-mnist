@@ -220,12 +220,24 @@ All outputs are gitignored and regenerated with the README commands.
 
 ### Step 9: Implement the remaining rules
 
-- [ ] Patience
-- [ ] Confidence + agreement
-- [ ] Confidence + stability
+- [x] Patience (rules.patience_exits)
+- [x] Confidence + agreement (rules.confidence_agreement_exits)
+- [x] Confidence + stability (rules.confidence_stability_exits)
 - [ ] BEEM (optional; do it last, after step 15, only if there is time)
 
-*Done when:* each rule works on saved logits and passes tests on hand-written examples with known exit points.
+*Done when:* each rule works on saved logits and passes tests on hand-written examples with known exit points. (Met December 7, 2026: hand-written tests give known exit points for each rule; stability with δ = 1 equals confidence only; each rule on saved logits matches sequential inference; 92 of 92 tests pass.)
+
+**First look, 30-epoch CNN seed 0 (validation only, settings not yet matched by compute):**
+
+| Rule | Compute | Macro-F1 |
+|---|--:|--:|
+| Patience p = 2 / 3 / 5 | 35% / 44% / 66% | 0.859 / 0.892 / 0.905 |
+| Confidence only, q = 0.85 | 40% | 0.902 |
+| Confidence + agreement, q = 0.85 | 40% | 0.902 |
+| Confidence + stability, q = 0.85, δ = 0.05 | 49% | 0.904 |
+
+- At the same q, agreement almost never changes the exit: when an exit is that confident, it nearly always agrees with the previous one. Any difference will show at low q (low budgets), which step 11 covers.
+- Patience at p = 2 stops both overthinking examples from step 7 (#16424 and #54667) correctly at exit 3.
 
 ### Step 10: Train five seeds
 

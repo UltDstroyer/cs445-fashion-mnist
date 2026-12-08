@@ -34,6 +34,61 @@ def confidence_exits(probabilities: np.ndarray, threshold: float, min_exit: int 
     return first_stop(probabilities.max(axis=-1) >= threshold, min_exit)
 
 
+def unchanged_transitions(probabilities: np.ndarray) -> np.ndarray:
+    """For each image and exit, how many transitions in a row the predicted class has stayed the same.
+
+    0 at exit 1 and wherever the class differs from the previous exit's; it grows
+    by 1 at each exit that repeats the previous exit's class.
+    """
+    predicted = probabilities.argmax(axis=-1)
+    runs = np.zeros(predicted.shape, dtype=np.int64)
+    for k in range(1, predicted.shape[1]):
+        runs[:, k] = np.where(predicted[:, k] == predicted[:, k - 1], runs[:, k - 1] + 1, 0)
+    return runs
+
+
+def patience_exits(probabilities: np.ndarray, patience: int, min_exit: int = MIN_EXIT) -> np.ndarray:
+    """Patience (Zhou et al.): stop once the class has been unchanged for `patience` transitions.
+
+    That is, patience + 1 consecutive exits agree, so patience p stops no earlier
+    than exit p + 1.
+    """
+    if patience < 1:
+        raise ValueError("patience must be at least 1")
+    return first_stop(unchanged_transitions(probabilities) >= patience, min_exit)
+
+
+def confidence_agreement_exits(probabilities: np.ndarray, threshold: float,
+                               min_exit: int = MIN_EXIT) -> np.ndarray:
+    """Confidence + agreement: top probability >= threshold and the class equals the previous exit's."""
+    return first_stop((probabilities.max(axis=-1) >= threshold)
+                      & (unchanged_transitions(probabilities) >= 1), min_exit)
+
+
+def largest_probability_change(probabilities: np.ndarray) -> np.ndarray:
+    """Largest change in any class probability since the previous exit, [images, exits].
+
+    Exit 1 has no previous exit, so its entry is infinite (never stable).
+    """
+    change = np.full(probabilities.shape[:2], np.inf)
+    change[:, 1:] = np.abs(np.diff(probabilities, axis=1)).max(axis=-1)
+    return change
+
+
+def confidence_stability_exits(probabilities: np.ndarray, threshold: float, max_change: float,
+                               min_exit: int = MIN_EXIT) -> np.ndarray:
+    """Confidence + stability: top probability >= threshold and no class probability
+    moved more than max_change since the previous exit.
+
+    Probabilities lie in [0, 1], so max_change = 1 never blocks a stop and the rule
+    becomes confidence only (from exit 2 onward).
+    """
+    if max_change < 0:
+        raise ValueError("max_change cannot be negative")
+    return first_stop((probabilities.max(axis=-1) >= threshold)
+                      & (largest_probability_change(probabilities) <= max_change), min_exit)
+
+
 def never_stop(num_images: int, num_exits: int) -> np.ndarray:
     """Never stop early: every image runs to the last exit."""
     return first_stop(np.zeros((num_images, num_exits), dtype=bool))
