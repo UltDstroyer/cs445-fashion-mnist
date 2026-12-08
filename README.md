@@ -229,6 +229,25 @@ results/tuning_val.json, and plots.py rules draws them
 (results/figures/tuning_val_rules.png, with a CSV of the plotted numbers).
 tune.py refuses test-split outputs.
 
+## Freeze and the one-time test evaluation
+
+    .venv/bin/python freeze.py
+
+copies the recorded settings (frozen/settings.json, with the definition of
+"helps"), the trained correctors and the five checkpoints into frozen/, with a
+SHA-256 manifest. It never overwrites an existing freeze. The test images are
+then scored once (plan step 13):
+
+    for s in 0 1 2 3 4; do
+      .venv/bin/python evaluate.py --checkpoint frozen/checkpoints/cnn_final_seed$s.pt --split test --confirm-final-test
+    done
+    .venv/bin/python final.py results/cnn_final_seed0_test_outputs.npz results/cnn_final_seed1_test_outputs.npz results/cnn_final_seed2_test_outputs.npz results/cnn_final_seed3_test_outputs.npz results/cnn_final_seed4_test_outputs.npz --confirm-final-test
+
+final.py checks every frozen file against the manifest, applies the frozen
+settings without retuning, and writes results/final_test.json (never
+overwritten): macro-F1, compute reached on test, the paired difference from
+confidence only, whether each rule helps, and the validation-to-test gap.
+
 ## Figures
 
     .venv\Scripts\python.exe plots.py exits --series "CNN=results/multi_exit_val_outputs.npz" --logistic results/logistic_val_outputs.npz
@@ -274,6 +293,7 @@ are not Fashion-MNIST benchmark results.
 - logistic.py: the logistic-regression baseline on pixels.
 - corrector.py: EEFP stopping targets and score, and the confidence correctors.
 - tune.py: tunes every rule on validation and records its settings at each budget.
+- freeze.py and final.py: the freeze (step 12) and the one-time test evaluation (step 13).
 - sweep.py: fixed exits, never-stop check, confidence sweep and a sample of
   predictions to inspect.
 - plots.py: figures (with CSV tables) from saved validation outputs.
@@ -299,5 +319,5 @@ Claude (Anthropic) helped plan the early-exit experiments, removed the EEG code,
 and wrote the stratified split, the multi-exit MLP and CNN, multi-exit training,
 per-exit evaluation, compute accounting, the baselines and confidence sweep, the figures,
 the patience, confidence + agreement, confidence + stability and BEEM rules, the EEFP
-score and confidence correctors, the tuning on
+score and confidence correctors, the freeze and final-evaluation scripts, the tuning on
 validation and the rule-comparison figure, and their tests.

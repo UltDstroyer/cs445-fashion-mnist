@@ -8,3 +8,6 @@ results/
 *.pt
 *.pth
 .env
+
+# The freeze (plan step 12) keeps its checkpoints under version control
+!frozen/checkpoints/*.pt
