@@ -79,6 +79,7 @@ def main(argv=None):
     args = p.parse_args(argv)
     if args.out.exists():
         p.error(f"{args.out} already exists; a freeze is never overwritten")
+    commit = git_commit()  # before writing anything, so the freeze's own files don't count as changes
 
     tuning = json.loads(args.tuning.read_text())
     if tuning.get("split") != "val":
@@ -101,7 +102,7 @@ def main(argv=None):
     import torch
     files = sorted(f for f in args.out.rglob("*") if f.is_file())
     manifest = {
-        "built_from_commit": git_commit(),
+        "built_from_commit": commit,
         "files": {str(f): sha256(f) for f in files},
         "validation_outputs": {path: sha256(Path(path)) for path in tuning["outputs"]},
         "versions": {"python": platform.python_version(), "numpy": np.__version__, "torch": torch.__version__},
