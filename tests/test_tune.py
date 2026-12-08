@@ -117,7 +117,7 @@ def test_main_writes_results_and_refuses_test_outputs(tmp_path):
     tune.main([*map(str, paths), "--out", str(out)])
     result = json.loads(out.read_text())
     assert set(result["per_seed"]) == {"0", "1"}
-    assert set(result["summary"]) == set(tune.RULES_BY_NAME)
+    assert set(result["summary"]) == set(tune.RULES_BY_NAME) - {"corrector"}  # no correctors given
 
     o = _random_outputs(2)
     test_path = tmp_path / "x_test_outputs.npz"

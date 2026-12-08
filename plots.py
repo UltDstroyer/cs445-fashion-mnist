@@ -29,7 +29,7 @@ SERIES = ["#2a78d6", "#eb6834"]
 SURFACE, INK, INK_2, MUTED = "#fcfcfb", "#0b0b0b", "#52514e", "#898781"
 GRID, AXIS = "#e1e0d9", "#c3c2b7"
 BUDGETS = (0.4, 0.6, 0.8)
-# Adaptive rules take the reference palette's first five categorical slots, in this
+# Adaptive rules take the reference palette's first six categorical slots, in this
 # fixed order; fixed exits are a neutral reference line.
 RULE_STYLE = {
     "fixed": ("Fixed exit", MUTED),
@@ -38,6 +38,7 @@ RULE_STYLE = {
     "agreement": ("Confidence + agreement", "#00b894"),
     "stability": ("Confidence + stability", "#f2a600"),
     "beem": ("BEEM", "#ee7fac"),
+    "corrector": ("EEFP corrector", "#008a17"),
 }
 
 
@@ -195,14 +196,25 @@ def rule_curves(per_seed: dict, grid):
     import numpy as np
     from tune import operating_point
     curves = {}
+    seeds = list(per_seed.values())
     for name in RULE_STYLE:
-        rows = []
-        for seed in per_seed.values():
-            points = seed[name]["points"]
-            row = [operating_point(points, c) for c in grid]
-            rows.append([pt["macro_f1"] if pt["reachable"] else np.nan for pt in row])
-        curves[name] = np.array(rows)
+        if not all(name in seed for seed in seeds):
+            continue
+        # A rule tuned on other images (the corrector) also gets its baseline curve on those images.
+        for key, field in ((name, "points"), (f"{name}:baseline", "baseline_points")):
+            if field not in seeds[0][name]:
+                continue
+            rows = []
+            for seed in seeds:
+                row = [operating_point(seed[name][field], c) for c in grid]
+                rows.append([pt["macro_f1"] if pt["reachable"] else np.nan for pt in row])
+            curves[key] = np.array(rows)
     return curves
+
+
+def difference(curves: dict, name: str):
+    """A rule's per-seed difference from confidence only, on the images the rule was tuned on."""
+    return curves[name] - curves.get(f"{name}:baseline", curves["confidence"])
 
 
 def real_points(per_seed: dict, name: str):
@@ -246,7 +258,8 @@ def _plot_rules(args):
         ax.set_xlabel("Compute (% of the full network's multiply-adds)", fontsize=9, color=INK_2)
 
     x = 100 * grid
-    for name, (label, color) in RULE_STYLE.items():
+    styles = {name: style for name, style in RULE_STYLE.items() if name in curves}
+    for name, (label, color) in styles.items():
         mean = np.nanmean(curves[name], 0)  # seed-to-seed SD (about 0.005) would hide the rules; see the right panel
         left.plot(x, mean, color=color, linewidth=2, label=label, solid_capstyle="round", zorder=3)
         if name in ("fixed", "patience"):  # few settings: mark the real (non-interpolated) points
@@ -254,7 +267,7 @@ def _plot_rules(args):
             left.plot([100 * c for c, _ in pts], [f for _, f in pts], linestyle="none", marker="o", markersize=5,
                       markerfacecolor=color, markeredgecolor=SURFACE, markeredgewidth=1.5, zorder=4)
         if name != "confidence":
-            diff = curves[name] - curves["confidence"]
+            diff = difference(curves, name)
             d_mean, d_sd = 100 * np.nanmean(diff, 0), 100 * np.nanstd(diff, 0, ddof=1)
             right.fill_between(x, d_mean - d_sd, d_mean + d_sd, color=color, alpha=0.12, linewidth=0, zorder=2)
             right.plot(x, d_mean, color=color, linewidth=2, solid_capstyle="round", zorder=3)
@@ -267,13 +280,15 @@ def _plot_rules(args):
     legend = left.legend(loc="lower right", frameon=True, fontsize=8.5, labelcolor=INK_2,
                          facecolor=SURFACE, edgecolor="none", framealpha=1)
     legend.set_zorder(5)
-    right.set_ylim(-3, 0.6)
+    top = max(100 * (np.nanmean(difference(curves, n), 0) + np.nanstd(difference(curves, n), 0, ddof=1)).max()
+              for n in styles if n != "confidence")
+    right.set_ylim(-3, max(0.6, np.ceil((top + 0.15) * 4) / 4))
     right.set_ylabel("Difference from confidence only (points of macro-F1)", fontsize=9, color=INK_2)
     right.set_title("Paired difference from confidence only (mean and SD)", loc="left", fontsize=11,
                     color=INK, pad=8)
     # Direct labels (identity is never color alone), placed where the curves separate.
     def diff_at(name, c):
-        return float(np.interp(c, x, 100 * np.nanmean(curves[name] - curves["confidence"], 0)))
+        return float(np.interp(c, x, 100 * np.nanmean(difference(curves, name), 0)))
     right.annotate("Confidence + stability", (52, diff_at("stability", 52)), xytext=(0, 10),
                    textcoords="offset points", fontsize=8, color=INK_2)
     right.annotate("Confidence + agreement", (29, diff_at("agreement", 29)), xytext=(8, -6),
@@ -284,16 +299,22 @@ def _plot_rules(args):
                    fontsize=8, color=INK_2)
     right.annotate("BEEM", (33, diff_at("beem", 33)), xytext=(-6, -4), textcoords="offset points", ha="right",
                    fontsize=8, color=INK_2)
+    if "corrector" in styles:
+        right.annotate("EEFP corrector", (45, diff_at("corrector", 45)), xytext=(4, 8), textcoords="offset points",
+                       fontsize=8, color=INK_2)
     right.annotate("Confidence only (zero)", (99, 0), xytext=(0, -12), textcoords="offset points", ha="right",
                    fontsize=8, color=INK_2)
-    clipped = [RULE_STYLE[n][0].lower() for n in RULE_STYLE if n != "confidence"
-               and np.nanmin(100 * np.nanmean(curves[n] - curves["confidence"], 0)) < -3]
+    clipped = [styles[n][0].lower() for n in styles if n != "confidence"
+               and np.nanmin(100 * np.nanmean(difference(curves, n), 0)) < -3]
     note = (f" In the right panel, {' and '.join(clipped)} fall below -3 points at the lowest compute."
             if clipped else "")
     fig.text(0.01, 0.01, f"{split} split. Lines interpolate between neighbouring settings; dots on fixed exit and "
              "patience are real settings. Confidence + stability includes confidence only, so on the tuning data "
-             "it cannot fall below zero." + note, fontsize=7.5, color=MUTED, wrap=True)
-    fig.tight_layout(rect=(0, 0.04, 1, 1))
+             "it cannot fall below zero." + note + (
+                 " The EEFP corrector is scored on the validation half its correctors did not train on, and its "
+                 "difference is taken against confidence only on that same half." if "corrector" in styles else ""),
+             fontsize=7.5, color=MUTED, wrap=True)
+    fig.tight_layout(rect=(0, 0.06, 1, 1))
 
     out = args.out or Path("results/figures") / (args.tuning.stem + "_rules.png")
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -303,8 +324,8 @@ def _plot_rules(args):
         writer = csv.writer(handle)
         writer.writerow(["rule", "compute_share", "macro_f1_mean", "macro_f1_sd",
                          "diff_vs_confidence_mean", "diff_vs_confidence_sd"])
-        for name, (label, _) in RULE_STYLE.items():
-            diff = curves[name] - curves["confidence"]
+        for name, (label, _) in styles.items():
+            diff = difference(curves, name)
             for i, c in enumerate(grid):
                 writer.writerow([label, f"{c:.2f}", f"{np.nanmean(curves[name][:, i]):.4f}",
                                  f"{np.nanstd(curves[name][:, i], ddof=1):.4f}",

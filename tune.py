@@ -21,6 +21,13 @@ BEEM's exit weights are each exit's accuracy on the tuning outputs (BEEM-A in
 Bajpai & Hanawal). They are stored in every BEEM setting, so applying recorded
 settings to test reuses the validation weights instead of recomputing them.
 
+The EEFP confidence corrector (Kubaty et al., see corrector.py) is included when
+--correctors names the folder of trained correctors. It is tuned only on the
+validation half its correctors did not train on (half B), its compute includes
+the correctors it runs, and its paired difference is taken against confidence
+only tuned on that same half. Its settings name the corrector file, which test
+evaluation reuses.
+
 Writes results/tuning_val.json: every point of every curve and the recorded
 settings per seed, rule and budget. apply_recorded() applies recorded settings to
 other outputs (the test outputs in step 13) without retuning. Outputs from the
@@ -36,8 +43,9 @@ from typing import Callable
 import numpy as np
 
 from exit_outputs import load_exit_outputs
+import corrector
 from rules import (beem_exits, confidence_agreement_exits, confidence_exits, confidence_stability_exits,
-                   fixed_exit, patience_exits, score)
+                   first_stop, fixed_exit, patience_exits, score)
 
 BUDGETS = (0.4, 0.6, 0.8)
 PRIMARY_BUDGET = 0.6
@@ -67,36 +75,45 @@ class Rule:
     curves: Callable[..., list[list[dict]]]        # tuning outputs -> settings, as curves of rising compute
     exits: Callable[[np.ndarray, dict], np.ndarray]  # probabilities, setting -> exit per image
     all_heads: bool = True                         # adaptive rules pay for every head they check
+    extra: Callable[[dict], list] | None = None    # setting -> extra multiply-adds at each exit checked
+
+
+def _corrector_exits(probabilities: np.ndarray, setting: dict) -> np.ndarray:
+    weights, _ = corrector.load_correctors(setting["correctors"])
+    return first_stop(corrector.corrector_scores(probabilities, weights) >= setting["threshold"])
 
 
 RULES = (
-    Rule("fixed", "Fixed exit", lambda o: [[{"exit": k} for k in range(1, o.num_exits + 1)]],
+    Rule("fixed", "Fixed exit", lambda o, **_: [[{"exit": k} for k in range(1, o.num_exits + 1)]],
          lambda p, s: fixed_exit(len(p), s["exit"]), all_heads=False),
-    Rule("confidence", "Confidence only", lambda o: [[{"threshold": q} for q in THRESHOLDS]],
+    Rule("confidence", "Confidence only", lambda o, **_: [[{"threshold": q} for q in THRESHOLDS]],
          lambda p, s: confidence_exits(p, s["threshold"])),
-    Rule("patience", "Patience", lambda o: [[{"patience": k} for k in PATIENCES if k < o.num_exits]],
+    Rule("patience", "Patience", lambda o, **_: [[{"patience": k} for k in PATIENCES if k < o.num_exits]],
          lambda p, s: patience_exits(p, s["patience"])),
-    Rule("agreement", "Confidence + agreement", lambda o: [[{"threshold": q} for q in THRESHOLDS]],
+    Rule("agreement", "Confidence + agreement", lambda o, **_: [[{"threshold": q} for q in THRESHOLDS]],
          lambda p, s: confidence_agreement_exits(p, s["threshold"])),
     Rule("stability", "Confidence + stability",
-         lambda o: [[{"threshold": q, "max_change": d} for q in THRESHOLDS] for d in MAX_CHANGES],
+         lambda o, **_: [[{"threshold": q, "max_change": d} for q in THRESHOLDS] for d in MAX_CHANGES],
          lambda p, s: confidence_stability_exits(p, s["threshold"], s["max_change"])),
-    Rule("beem", "BEEM", lambda o: [[{"alpha": a, "weights": w} for a in ALPHAS] for w in [exit_accuracies(o)]],
+    Rule("beem", "BEEM", lambda o, **_: [[{"alpha": a, "weights": w} for a in ALPHAS] for w in [exit_accuracies(o)]],
          lambda p, s: beem_exits(p, s["weights"], s["alpha"])),
+    Rule("corrector", "EEFP corrector",
+         lambda o, correctors=None, **_: [[{"threshold": q, "correctors": str(correctors)} for q in THRESHOLDS]],
+         _corrector_exits, extra=lambda s: corrector.load_correctors(s["correctors"])[1]["multiply_adds"]),
 )
 RULES_BY_NAME = {rule.name: rule for rule in RULES}
 
 
-def sweep_rule(outputs, rule: Rule, probabilities: np.ndarray | None = None) -> list[dict]:
+def _score_setting(outputs, rule: Rule, setting: dict, probabilities: np.ndarray) -> dict:
+    return score(outputs, rule.exits(probabilities, setting), probabilities, all_heads=rule.all_heads,
+                 extra_multiply_adds=rule.extra(setting) if rule.extra else None)
+
+
+def sweep_rule(outputs, rule: Rule, probabilities: np.ndarray | None = None, **context) -> list[dict]:
     """Every setting of one rule, curve by curve, with its compute, macro-F1, accuracy and exit counts."""
     probabilities = outputs.probabilities() if probabilities is None else probabilities
-    points = []
-    for curve, settings in enumerate(rule.curves(outputs)):
-        for setting in settings:
-            exits = rule.exits(probabilities, setting)
-            points.append({"curve": curve, "setting": setting,
-                           **score(outputs, exits, probabilities, all_heads=rule.all_heads)})
-    return points
+    return [{"curve": curve, "setting": setting, **_score_setting(outputs, rule, setting, probabilities)}
+            for curve, settings in enumerate(rule.curves(outputs, **context)) for setting in settings]
 
 
 def operating_point(points: list[dict], budget: float, metric: str = "macro_f1") -> dict:
@@ -144,13 +161,31 @@ def _mix(lo: dict, hi: dict, w: float) -> dict:
     return {k: (1 - w) * lo[k] + w * hi[k] for k in ("compute", "macro_f1", "accuracy")}
 
 
-def tune(outputs, budgets=BUDGETS) -> dict:
-    """Curves and recorded settings for every rule on one seed's validation outputs."""
+def tune(outputs, budgets=BUDGETS, correctors: Path | None = None) -> dict:
+    """Curves and recorded settings for every rule on one seed's validation outputs.
+
+    With a corrector file, the corrector rule is tuned on the validation half its
+    correctors did not train on, together with confidence only on that half as
+    its paired baseline. Without one, the corrector rule is left out.
+    """
     probabilities = outputs.probabilities()
     result = {}
     for rule in RULES:
+        if rule.name == "corrector":
+            if correctors is None:
+                continue
+            half = corrector.tuning_half(outputs, corrector.load_correctors(str(correctors))[1])
+            half_probabilities = half.probabilities()
+            points = sweep_rule(half, rule, half_probabilities, correctors=correctors)
+            baseline = sweep_rule(half, RULES_BY_NAME["confidence"], half_probabilities)
+            result[rule.name] = {
+                "images": len(half.labels), "points": points,
+                "budgets": {str(b): operating_point(points, b) for b in budgets},
+                "baseline_points": baseline,
+                "baseline_budgets": {str(b): operating_point(baseline, b) for b in budgets}}
+            continue
         points = sweep_rule(outputs, rule, probabilities)
-        result[rule.name] = {"points": points,
+        result[rule.name] = {"images": len(outputs.labels), "points": points,
                              "budgets": {str(b): operating_point(points, b) for b in budgets}}
     return result
 
@@ -167,8 +202,8 @@ def apply_recorded(outputs, recorded: dict) -> dict:
                 applied[name][budget] = point
                 continue
             lo, hi = ({"setting": point[side]["setting"],
-                       **score(outputs, rule.exits(probabilities, point[side]["setting"]), probabilities,
-                               all_heads=rule.all_heads)} for side in ("lower", "upper"))
+                       **_score_setting(outputs, rule, point[side]["setting"], probabilities)}
+                      for side in ("lower", "upper"))
             applied[name][budget] = {"reachable": True, "budget": point["budget"], "weight": point["weight"],
                                      "lower": _brief(lo), "upper": _brief(hi), **_mix(lo, hi, point["weight"])}
     return applied
@@ -177,7 +212,8 @@ def apply_recorded(outputs, recorded: dict) -> dict:
 def summarize(per_seed: dict, budgets=BUDGETS, baseline: str = "confidence") -> dict:
     """Mean and SD across seeds of each rule's macro-F1, and its paired difference from the baseline."""
     summary = {}
-    for name in RULES_BY_NAME:
+    names = [name for name in RULES_BY_NAME if all(name in seed for seed in per_seed.values())]
+    for name in names:
         summary[name] = {}
         for b in map(str, budgets):
             points = [seed[name]["budgets"][b] for seed in per_seed.values()]
@@ -185,7 +221,9 @@ def summarize(per_seed: dict, budgets=BUDGETS, baseline: str = "confidence") -> 
                 summary[name][b] = {"reachable_seeds": sum(p["reachable"] for p in points)}
                 continue
             f1 = np.array([p["macro_f1"] for p in points])
-            base = np.array([seed[baseline]["budgets"][b]["macro_f1"] for seed in per_seed.values()])
+            # A rule tuned on other images (the corrector) carries its own baseline on those images.
+            base = np.array([seed[name].get("baseline_budgets", seed[baseline]["budgets"])[b]["macro_f1"]
+                             for seed in per_seed.values()])
             diff = np.where(np.abs(f1 - base) < TIE, 0.0, f1 - base)
             summary[name][b] = {
                 "macro_f1_mean": float(f1.mean()), "macro_f1_sd": float(f1.std(ddof=1)) if len(f1) > 1 else 0.0,
@@ -204,6 +242,8 @@ def main(argv=None):
     p.add_argument("outputs", type=Path, nargs="+", help="Validation outputs from evaluate.py, one per seed (.npz)")
     p.add_argument("--budgets", type=float, nargs="+", default=list(BUDGETS))
     p.add_argument("--out", type=Path, default=Path("results/tuning_val.json"))
+    p.add_argument("--correctors", type=Path,
+                   help="Folder of trained correctors from corrector.py; adds the EEFP corrector rule")
     args = p.parse_args(argv)
 
     per_seed = {}
@@ -212,13 +252,16 @@ def main(argv=None):
         if outputs.metadata.get("split") != "val":
             p.error(f"{path} is not from the validation split; tuning uses validation only")
         seed = (outputs.metadata.get("training_config") or {}).get("seed", path.stem)
-        per_seed[str(seed) if str(seed) not in per_seed else path.stem] = tune(outputs, args.budgets)
+        correctors = corrector.correctors_path_for(path, args.correctors) if args.correctors else None
+        if correctors is not None and not correctors.exists():
+            p.error(f"no correctors for {path} at {correctors}; run corrector.py first")
+        per_seed[str(seed) if str(seed) not in per_seed else path.stem] = tune(outputs, args.budgets, correctors)
     summary = summarize(per_seed, args.budgets)
     result = {
         "split": "val", "outputs": [str(path) for path in args.outputs], "budgets": args.budgets,
         "primary_budget": PRIMARY_BUDGET, "selection_metric": "macro_f1",
         "grids": {"thresholds": THRESHOLDS, "max_changes": MAX_CHANGES, "patiences": PATIENCES, "alphas": ALPHAS},
-        "rules": {rule.name: rule.label for rule in RULES},
+        "rules": {rule.name: rule.label for rule in RULES if rule.name in summary},
         "per_seed": per_seed, "summary": summary,
     }
     args.out.parent.mkdir(parents=True, exist_ok=True)

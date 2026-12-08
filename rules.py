@@ -128,17 +128,27 @@ def predictions_at(probabilities: np.ndarray, exits: np.ndarray) -> np.ndarray:
 
 
 def score(outputs: ExitOutputs, exits: np.ndarray, probabilities: np.ndarray | None = None,
-          all_heads: bool = True) -> dict:
+          all_heads: bool = True, extra_multiply_adds=None) -> dict:
     """Macro-F1, accuracy and average compute (share of the full model) for chosen exits.
 
     all_heads=True charges for every head up to the stop, as an adaptive rule
     needs; use all_heads=False for a fixed exit used on its own.
+    extra_multiply_adds, one count per exit, charges for extra work a rule does
+    at every exit it checks (such as a confidence corrector); it is added on top
+    of the network, so a rule that never stops early can cost more than 1.0.
     """
     probabilities = outputs.probabilities() if probabilities is None else probabilities
     predicted = predictions_at(probabilities, exits)
+    profile = outputs.compute_profile()
+    compute = profile.mean_fraction(exits, all_heads=all_heads)
+    if extra_multiply_adds is not None:
+        extra = np.asarray(extra_multiply_adds, dtype=np.int64)
+        if extra.shape != (outputs.num_exits,) or (extra < 0).any():
+            raise ValueError("extra_multiply_adds needs one non-negative count per exit")
+        compute += float(np.cumsum(extra)[np.asarray(exits) - 1].mean()) / profile.full
     return {
         "macro_f1": macro_f1(outputs.labels, predicted, outputs.num_classes),
         "accuracy": float((predicted == outputs.labels).mean()),
-        "compute": outputs.compute_profile().mean_fraction(exits, all_heads=all_heads),
+        "compute": compute,
         "exit_counts": np.bincount(exits, minlength=outputs.num_exits + 1)[1:].tolist(),
     }

@@ -196,15 +196,31 @@ from exit 2 onward and uses exit 10 if it never triggers:
   probability while the class stays the same and restarts when it changes; stop
   once it reaches alpha. The weights are each exit's validation accuracy.
 
+## Confidence correctors and the EEFP score
+
+    .venv/bin/python corrector.py results/cnn_final_seed0_val_outputs.npz results/cnn_final_seed1_val_outputs.npz results/cnn_final_seed2_val_outputs.npz results/cnn_final_seed3_val_outputs.npz results/cnn_final_seed4_val_outputs.npz
+
+Following Kubaty et al. (2026), exit m is a good place to stop for an image if
+exit m is right or no later exit is right. The EEFP score of an exit is the
+AUROC of a confidence score against that target. corrector.py splits the
+validation images into two class-balanced halves (fixed seed 11), trains a
+small MLP per exit 2-9 on half A to predict the target from the top-5 class
+probabilities of every exit so far, and reports EEFP on half B for plain
+confidence and for the corrector. It writes
+results/correctors/<name>_correctors.npz and <name>_eefp.json. Each corrector
+costs 640m + 128 multiply-adds at exit m, which the corrector rule is charged.
+
 ## Tuning the rules on validation
 
-    .venv/bin/python tune.py results/cnn_final_seed0_val_outputs.npz results/cnn_final_seed1_val_outputs.npz results/cnn_final_seed2_val_outputs.npz results/cnn_final_seed3_val_outputs.npz results/cnn_final_seed4_val_outputs.npz
+    .venv/bin/python tune.py results/cnn_final_seed0_val_outputs.npz results/cnn_final_seed1_val_outputs.npz results/cnn_final_seed2_val_outputs.npz results/cnn_final_seed3_val_outputs.npz results/cnn_final_seed4_val_outputs.npz --correctors results/correctors
     .venv/bin/python plots.py rules results/tuning_val.json
 
 tune.py runs every rule at every setting on each seed's validation outputs:
 fixed exits 1-10, patience 1-9, and for the confidence rules a shared grid of
 thresholds (0.10-0.95 in steps of 0.01, then up to 1 - 1e-7), crossed with 11
-values of delta for confidence + stability, and BEEM's alpha from 0.02 to 10. At each budget (40%, 60%, 80% of
+values of delta for confidence + stability, BEEM's alpha from 0.02 to 10, and the
+corrector's threshold on the same grid as confidence. The corrector rule is tuned
+only on half B, and its validation comparison is against confidence only on half B. At each budget (40%, 60%, 80% of
 the full network) a rule is represented by the two neighbouring settings that
 bracket the budget and the weight that mixes them to exactly that compute;
 confidence + stability keeps the delta whose curve scores best there. The
@@ -256,6 +272,7 @@ are not Fashion-MNIST benchmark results.
   compute accounting, with numpy only.
 - rules.py: stopping rules applied to saved outputs (numpy only).
 - logistic.py: the logistic-regression baseline on pixels.
+- corrector.py: EEFP stopping targets and score, and the confidence correctors.
 - tune.py: tunes every rule on validation and records its settings at each budget.
 - sweep.py: fixed exits, never-stop check, confidence sweep and a sample of
   predictions to inspect.
@@ -281,5 +298,6 @@ evaluation, and tests. The research experiments and interpretation remain ongoin
 Claude (Anthropic) helped plan the early-exit experiments, removed the EEG code,
 and wrote the stratified split, the multi-exit MLP and CNN, multi-exit training,
 per-exit evaluation, compute accounting, the baselines and confidence sweep, the figures,
-the patience, confidence + agreement, confidence + stability and BEEM rules, the tuning on
+the patience, confidence + agreement, confidence + stability and BEEM rules, the EEFP
+score and confidence correctors, the tuning on
 validation and the rule-comparison figure, and their tests.

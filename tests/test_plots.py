@@ -60,7 +60,7 @@ def test_rules_figure_from_tuning_results(tmp_path):
     plots.main(["rules", str(tuning), "--out", str(out)])
     assert out.stat().st_size > 10_000
     rows = list(csv.DictReader(out.with_suffix(".csv").open()))
-    assert {r["rule"] for r in rows} == {label for label, _ in plots.RULE_STYLE.values()}
+    assert {r["rule"] for r in rows} == {label for name, (label, _) in plots.RULE_STYLE.items() if name != "corrector"}
     confidence = [r for r in rows if r["rule"] == "Confidence only"]
     assert all(float(r["diff_vs_confidence_mean"]) == 0 for r in confidence)
 
