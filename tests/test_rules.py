@@ -11,7 +11,7 @@ import sweep
 import train
 from exit_outputs import ExitOutputs, load_exit_outputs
 from model import MultiExitCNN
-from rules import (confidence_agreement_exits, confidence_exits, confidence_stability_exits, first_stop,
+from rules import (beem_exits, beem_scores, confidence_agreement_exits, confidence_exits, confidence_stability_exits, first_stop,
                    fixed_exit, largest_probability_change, never_stop, patience_exits, predictions_at, score,
                    unchanged_transitions)
 
@@ -118,6 +118,36 @@ def test_confidence_stability_rule_on_hand_written_examples():
         confidence_stability_exits(probabilities, 0.9, -0.1)
 
 
+def test_beem_reproduces_the_papers_figure_1_example():
+    # Bajpai & Hanawal, Fig. 1: weights 0.1, 0.2, ...; confidences 0.65 then 0.88, same class; alpha 0.2.
+    probabilities = _from_classes([[0, 0, 0]], [[0.65, 0.88, 0.91]])
+    weights = [0.1, 0.2, 0.3]
+    assert beem_scores(probabilities, weights)[0].tolist() == pytest.approx([0.065, 0.241, 0.514])
+    assert beem_exits(probabilities, weights, 0.2).tolist() == [2]
+
+
+def test_beem_rule_on_hand_written_examples():
+    probabilities = _from_classes(CLASSES, CONFIDENCES)
+    weights = [0.5, 0.6, 0.7, 0.8, 0.9]
+    scores = beem_scores(probabilities, weights)
+    # Image 1 never changes class, so the score keeps growing.
+    assert scores[0].tolist() == pytest.approx([0.30, 0.72, 1.385, 2.153, 3.026])
+    # Image 2 changes at exits 2 and 4, resetting the score each time.
+    assert scores[1].tolist() == pytest.approx([0.45, 0.57, 0.57 + 0.42, 0.776, 0.776 + 0.891])
+    # Image 3 changes at every exit: the score is just w * C.
+    assert scores[2].tolist() == pytest.approx([0.495, 0.594, 0.693, 0.792, 0.891])
+    # Image 4 changes class at exit 3 only.
+    assert scores[3].tolist() == pytest.approx([0.275, 0.827, 0.56, 1.304, 2.15])
+    assert beem_exits(probabilities, weights, 1.0).tolist() == [3, 5, 5, 4]
+    assert beem_exits(probabilities, weights, 0.55).tolist() == [2, 2, 2, 2]
+    assert beem_exits(probabilities, weights, 2.0).tolist() == [4, 5, 5, 5]
+    # Exit 1 counts toward the score but cannot stop an image.
+    assert beem_exits(probabilities, weights, 0.1).tolist() == [2, 2, 2, 2]
+    assert beem_exits(probabilities, weights, 10.0).tolist() == [5, 5, 5, 5]
+    with pytest.raises(ValueError):
+        beem_scores(probabilities, [0.5, 0.6])
+
+
 def test_stability_with_max_change_one_is_confidence_only():
     outputs = _random_outputs()
     probabilities = outputs.probabilities()
@@ -193,7 +223,7 @@ def test_rules_on_saved_outputs_match_sequential_inference(tmp_path):
     assert len(set(expected.tolist())) > 1  # the check covers several different exits
 
 
-@pytest.mark.parametrize("name", ["patience", "agreement", "stability"])
+@pytest.mark.parametrize("name", ["patience", "agreement", "stability", "beem"])
 def test_new_rules_on_saved_outputs_match_sequential_inference(name):
     """Each new rule picks the same exits from saved logits as when the network runs exit by exit."""
     torch.manual_seed(0)
@@ -216,10 +246,15 @@ def test_new_rules_on_saved_outputs_match_sequential_inference(name):
         return (classes[:, -p - 1:] == classes[:, -1:]).all(-1) if history.shape[1] > p else torch.zeros(
             len(history), dtype=torch.bool)
 
+    weights = np.linspace(0.6, 0.9, 10)
+    alpha = float(np.quantile(beem_scores(probabilities, weights)[:, 1:], 0.5))
+
     def stop(n, history):
         probs = history.softmax(-1)
         if name == "patience":
             return agrees(history, 2)
+        if name == "beem":  # recompute the score from scratch over the exits seen so far
+            return torch.as_tensor(beem_scores(probs.numpy(), weights[:n])[:, -1] >= alpha)
         confident = probs[:, -1].amax(-1) >= q
         if name == "agreement":
             return confident & agrees(history, 1)
@@ -227,7 +262,8 @@ def test_new_rules_on_saved_outputs_match_sequential_inference(name):
 
     expected = {"patience": patience_exits(probabilities, 2),
                 "agreement": confidence_agreement_exits(probabilities, q),
-                "stability": confidence_stability_exits(probabilities, q, delta)}[name]
+                "stability": confidence_stability_exits(probabilities, q, delta),
+                "beem": beem_exits(probabilities, weights, alpha)}[name]
     with torch.no_grad():
         _, exits = model.predict_sequential(x, stop, min_exit=2)
     assert exits.tolist() == expected.tolist()

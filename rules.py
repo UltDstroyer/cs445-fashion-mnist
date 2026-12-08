@@ -89,6 +89,34 @@ def confidence_stability_exits(probabilities: np.ndarray, threshold: float, max_
                       & (largest_probability_change(probabilities) <= max_change), min_exit)
 
 
+def beem_scores(probabilities: np.ndarray, weights) -> np.ndarray:
+    """BEEM's accumulated score S at every exit, [images, exits] (Bajpai & Hanawal, eq. 2).
+
+    S_i = S_(i-1) + w_i * C_i while the predicted class equals the previous exit's,
+    and S_i = w_i * C_i when it changes (and at exit 1). C_i is the top class
+    probability at exit i and w_i the exit's weight.
+    """
+    weights = np.asarray(weights, dtype=float)
+    if weights.shape != (probabilities.shape[1],) or (weights < 0).any():
+        raise ValueError("need one non-negative weight per exit")
+    weighted = probabilities.max(axis=-1) * weights[None, :]
+    predicted = probabilities.argmax(axis=-1)
+    scores = np.empty(weighted.shape)
+    scores[:, 0] = weighted[:, 0]
+    for k in range(1, weighted.shape[1]):
+        same = predicted[:, k] == predicted[:, k - 1]
+        scores[:, k] = np.where(same, scores[:, k - 1], 0.0) + weighted[:, k]
+    return scores
+
+
+def beem_exits(probabilities: np.ndarray, weights, alpha: float, min_exit: int = MIN_EXIT) -> np.ndarray:
+    """BEEM: stop once the accumulated score reaches alpha (one alpha shared by every exit).
+
+    Exit 1 adds to the score but, like every rule here, cannot stop the image.
+    """
+    return first_stop(beem_scores(probabilities, weights) >= alpha, min_exit)
+
+
 def never_stop(num_images: int, num_exits: int) -> np.ndarray:
     """Never stop early: every image runs to the last exit."""
     return first_stop(np.zeros((num_images, num_exits), dtype=bool))

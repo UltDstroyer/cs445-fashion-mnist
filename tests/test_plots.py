@@ -48,3 +48,24 @@ def test_plots_refuse_test_outputs(tmp_path):
         plots.main(["exits", "--series", f"CNN={test_outputs}", "--out", str(tmp_path / "x.png")])
     with pytest.raises(SystemExit):
         plots.main(["exits", "--series", f"CNN{test_outputs}", "--out", str(tmp_path / "x.png")])
+
+
+def test_rules_figure_from_tuning_results(tmp_path):
+    import json
+    import tune
+    paths = [_save(tmp_path / f"s{s}_val_outputs.npz", seed=s) for s in (0, 1)]
+    tuning = tmp_path / "tuning_val.json"
+    tune.main([*map(str, paths), "--out", str(tuning)])
+    out = tmp_path / "rules.png"
+    plots.main(["rules", str(tuning), "--out", str(out)])
+    assert out.stat().st_size > 10_000
+    rows = list(csv.DictReader(out.with_suffix(".csv").open()))
+    assert {r["rule"] for r in rows} == {label for label, _ in plots.RULE_STYLE.values()}
+    confidence = [r for r in rows if r["rule"] == "Confidence only"]
+    assert all(float(r["diff_vs_confidence_mean"]) == 0 for r in confidence)
+
+    result = json.loads(tuning.read_text())
+    result["split"] = "test"
+    tuning.write_text(json.dumps(result))
+    with pytest.raises(SystemExit):
+        plots.main(["rules", str(tuning), "--out", str(out)])

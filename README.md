@@ -191,7 +191,27 @@ from exit 2 onward and uses exit 10 if it never triggers:
 - confidence + agreement: top probability at least q, and the class equals the
   previous exit's;
 - confidence + stability: top probability at least q, and no class probability
-  moved more than delta since the previous exit (delta = 1 is confidence only).
+  moved more than delta since the previous exit (delta = 1 is confidence only);
+- BEEM (Bajpai & Hanawal): a score that adds each exit's weight times its top
+  probability while the class stays the same and restarts when it changes; stop
+  once it reaches alpha. The weights are each exit's validation accuracy.
+
+## Tuning the rules on validation
+
+    .venv/bin/python tune.py results/cnn_final_seed0_val_outputs.npz results/cnn_final_seed1_val_outputs.npz results/cnn_final_seed2_val_outputs.npz results/cnn_final_seed3_val_outputs.npz results/cnn_final_seed4_val_outputs.npz
+    .venv/bin/python plots.py rules results/tuning_val.json
+
+tune.py runs every rule at every setting on each seed's validation outputs:
+fixed exits 1-10, patience 1-9, and for the confidence rules a shared grid of
+thresholds (0.10-0.95 in steps of 0.01, then up to 1 - 1e-7), crossed with 11
+values of delta for confidence + stability, and BEEM's alpha from 0.02 to 10. At each budget (40%, 60%, 80% of
+the full network) a rule is represented by the two neighbouring settings that
+bracket the budget and the weight that mixes them to exactly that compute;
+confidence + stability keeps the delta whose curve scores best there. The
+settings, the full curves and a summary against confidence only go to
+results/tuning_val.json, and plots.py rules draws them
+(results/figures/tuning_val_rules.png, with a CSV of the plotted numbers).
+tune.py refuses test-split outputs.
 
 ## Figures
 
@@ -236,6 +256,7 @@ are not Fashion-MNIST benchmark results.
   compute accounting, with numpy only.
 - rules.py: stopping rules applied to saved outputs (numpy only).
 - logistic.py: the logistic-regression baseline on pixels.
+- tune.py: tunes every rule on validation and records its settings at each budget.
 - sweep.py: fixed exits, never-stop check, confidence sweep and a sample of
   predictions to inspect.
 - plots.py: figures (with CSV tables) from saved validation outputs.
@@ -260,4 +281,5 @@ evaluation, and tests. The research experiments and interpretation remain ongoin
 Claude (Anthropic) helped plan the early-exit experiments, removed the EEG code,
 and wrote the stratified split, the multi-exit MLP and CNN, multi-exit training,
 per-exit evaluation, compute accounting, the baselines and confidence sweep, the figures,
-the patience, confidence + agreement and confidence + stability rules, and their tests.
+the patience, confidence + agreement, confidence + stability and BEEM rules, the tuning on
+validation and the rule-comparison figure, and their tests.

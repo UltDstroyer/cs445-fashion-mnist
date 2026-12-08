@@ -4,6 +4,9 @@
         Validation macro-F1 and accuracy at every exit (the step-8 gate figure).
     python plots.py confidence results/cnn_val_baselines.json
         Macro-F1 against compute for the fixed exits and confidence-only stopping.
+    python plots.py rules results/tuning_val.json
+        Every rule's macro-F1 against compute (mean and SD over seeds) and its paired
+        difference from confidence only, from tune.py.
 
 Each figure is saved as a PNG with a CSV of the plotted numbers next to it.
 Outputs from the test split are refused unless --final-test is given.
@@ -26,6 +29,16 @@ SERIES = ["#2a78d6", "#eb6834"]
 SURFACE, INK, INK_2, MUTED = "#fcfcfb", "#0b0b0b", "#52514e", "#898781"
 GRID, AXIS = "#e1e0d9", "#c3c2b7"
 BUDGETS = (0.4, 0.6, 0.8)
+# Adaptive rules take the reference palette's first five categorical slots, in this
+# fixed order; fixed exits are a neutral reference line.
+RULE_STYLE = {
+    "fixed": ("Fixed exit", MUTED),
+    "confidence": ("Confidence only", "#257de0"),
+    "patience": ("Patience", "#f47230"),
+    "agreement": ("Confidence + agreement", "#00b894"),
+    "stability": ("Confidence + stability", "#f2a600"),
+    "beem": ("BEEM", "#ee7fac"),
+}
 
 
 def style_axes(ax):
@@ -174,6 +187,131 @@ def plot_confidence(args):
     print("Saved:", out, "and", out.with_suffix(".csv"))
 
 
+def rule_curves(per_seed: dict, grid):
+    """Each rule's macro-F1 at every compute share in grid, per seed: {rule: array [seeds, grid]}.
+
+    Points between settings are interpolated between grid neighbours, as tune.py does at the budgets.
+    """
+    import numpy as np
+    from tune import operating_point
+    curves = {}
+    for name in RULE_STYLE:
+        rows = []
+        for seed in per_seed.values():
+            points = seed[name]["points"]
+            row = [operating_point(points, c) for c in grid]
+            rows.append([pt["macro_f1"] if pt["reachable"] else np.nan for pt in row])
+        curves[name] = np.array(rows)
+    return curves
+
+
+def real_points(per_seed: dict, name: str):
+    """Mean compute and macro-F1 over seeds of each setting of a rule (for rules with few settings)."""
+    import numpy as np
+    seeds = list(per_seed.values())
+    count = len(seeds[0][name]["points"])
+    return [(seeds[0][name]["points"][i]["setting"],
+             float(np.mean([s[name]["points"][i]["compute"] for s in seeds])),
+             float(np.mean([s[name]["points"][i]["macro_f1"] for s in seeds]))) for i in range(count)]
+
+
+def plot_rules(args):
+    import warnings
+    with warnings.catch_warnings():
+        # Compute shares a rule cannot reach are NaN; averaging an all-NaN column is expected there.
+        warnings.filterwarnings("ignore", "Mean of empty slice", RuntimeWarning)
+        warnings.filterwarnings("ignore", "Degrees of freedom", RuntimeWarning)
+        _plot_rules(args)
+
+
+def _plot_rules(args):
+    import numpy as np
+    result = json.loads(args.tuning.read_text())
+    if result.get("split") != "val" and not args.final_test:
+        raise SystemExit("these results are not from the validation split; add --final-test only for the final evaluation")
+    per_seed = result["per_seed"]
+    grid = np.round(np.arange(0.25, 0.9901, 0.01), 4)  # fixed exit 10 alone stays just under 100%
+    curves = rule_curves(per_seed, grid)
+    split = "Validation" if result.get("split") == "val" else "Test"
+
+    fig = new_figure(11, 4.4)
+    left, right = fig.subplots(1, 2, gridspec_kw={"width_ratios": [1.15, 1]})
+    for ax in (left, right):
+        style_axes(ax)
+        for budget in BUDGETS:
+            ax.axvline(100 * budget, color=AXIS, linewidth=0.8, zorder=1)
+            ax.annotate(f"{budget:.0%}", (100 * budget, 1), xycoords=("data", "axes fraction"),
+                        xytext=(3, -12), textcoords="offset points", fontsize=8, color=MUTED)
+        ax.set_xlim(23, 102)
+        ax.set_xlabel("Compute (% of the full network's multiply-adds)", fontsize=9, color=INK_2)
+
+    x = 100 * grid
+    for name, (label, color) in RULE_STYLE.items():
+        mean = np.nanmean(curves[name], 0)  # seed-to-seed SD (about 0.005) would hide the rules; see the right panel
+        left.plot(x, mean, color=color, linewidth=2, label=label, solid_capstyle="round", zorder=3)
+        if name in ("fixed", "patience"):  # few settings: mark the real (non-interpolated) points
+            pts = [(c, f) for _, c, f in real_points(per_seed, name) if c >= 0.23]
+            left.plot([100 * c for c, _ in pts], [f for _, f in pts], linestyle="none", marker="o", markersize=5,
+                      markerfacecolor=color, markeredgecolor=SURFACE, markeredgewidth=1.5, zorder=4)
+        if name != "confidence":
+            diff = curves[name] - curves["confidence"]
+            d_mean, d_sd = 100 * np.nanmean(diff, 0), 100 * np.nanstd(diff, 0, ddof=1)
+            right.fill_between(x, d_mean - d_sd, d_mean + d_sd, color=color, alpha=0.12, linewidth=0, zorder=2)
+            right.plot(x, d_mean, color=color, linewidth=2, solid_capstyle="round", zorder=3)
+    right.axhline(0, color=RULE_STYLE["confidence"][1], linewidth=1.2, zorder=2)
+
+    left.set_ylim(0.85, 0.92)
+    left.set_ylabel(f"{split} macro-F1", fontsize=9, color=INK_2)
+    left.set_title(f"Macro-F1 against compute (mean of {len(per_seed)} seeds)", loc="left",
+                   fontsize=11, color=INK, pad=8)
+    legend = left.legend(loc="lower right", frameon=True, fontsize=8.5, labelcolor=INK_2,
+                         facecolor=SURFACE, edgecolor="none", framealpha=1)
+    legend.set_zorder(5)
+    right.set_ylim(-3, 0.6)
+    right.set_ylabel("Difference from confidence only (points of macro-F1)", fontsize=9, color=INK_2)
+    right.set_title("Paired difference from confidence only (mean and SD)", loc="left", fontsize=11,
+                    color=INK, pad=8)
+    # Direct labels (identity is never color alone), placed where the curves separate.
+    def diff_at(name, c):
+        return float(np.interp(c, x, 100 * np.nanmean(curves[name] - curves["confidence"], 0)))
+    right.annotate("Confidence + stability", (52, diff_at("stability", 52)), xytext=(0, 10),
+                   textcoords="offset points", fontsize=8, color=INK_2)
+    right.annotate("Confidence + agreement", (29, diff_at("agreement", 29)), xytext=(8, -6),
+                   textcoords="offset points", fontsize=8, color=INK_2)
+    right.annotate("Fixed exit", (36.6, diff_at("fixed", 36.6)), xytext=(-6, 0), textcoords="offset points",
+                   ha="right", va="center", fontsize=8, color=INK_2)
+    right.annotate("Patience", (42, diff_at("patience", 42)), xytext=(8, -4), textcoords="offset points",
+                   fontsize=8, color=INK_2)
+    right.annotate("BEEM", (33, diff_at("beem", 33)), xytext=(-6, -4), textcoords="offset points", ha="right",
+                   fontsize=8, color=INK_2)
+    right.annotate("Confidence only (zero)", (99, 0), xytext=(0, -12), textcoords="offset points", ha="right",
+                   fontsize=8, color=INK_2)
+    clipped = [RULE_STYLE[n][0].lower() for n in RULE_STYLE if n != "confidence"
+               and np.nanmin(100 * np.nanmean(curves[n] - curves["confidence"], 0)) < -3]
+    note = (f" In the right panel, {' and '.join(clipped)} fall below -3 points at the lowest compute."
+            if clipped else "")
+    fig.text(0.01, 0.01, f"{split} split. Lines interpolate between neighbouring settings; dots on fixed exit and "
+             "patience are real settings. Confidence + stability includes confidence only, so on the tuning data "
+             "it cannot fall below zero." + note, fontsize=7.5, color=MUTED, wrap=True)
+    fig.tight_layout(rect=(0, 0.04, 1, 1))
+
+    out = args.out or Path("results/figures") / (args.tuning.stem + "_rules.png")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out, facecolor=SURFACE)
+    plt.close(fig)
+    with out.with_suffix(".csv").open("w", newline="") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["rule", "compute_share", "macro_f1_mean", "macro_f1_sd",
+                         "diff_vs_confidence_mean", "diff_vs_confidence_sd"])
+        for name, (label, _) in RULE_STYLE.items():
+            diff = curves[name] - curves["confidence"]
+            for i, c in enumerate(grid):
+                writer.writerow([label, f"{c:.2f}", f"{np.nanmean(curves[name][:, i]):.4f}",
+                                 f"{np.nanstd(curves[name][:, i], ddof=1):.4f}",
+                                 f"{np.nanmean(diff[:, i]):.5f}", f"{np.nanstd(diff[:, i], ddof=1):.5f}"])
+    print("Saved:", out, "and", out.with_suffix(".csv"))
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = p.add_subparsers(dest="command", required=True)
@@ -186,8 +324,12 @@ def main(argv=None):
     confidence.add_argument("baselines", type=Path, help="*_baselines.json from sweep.py")
     confidence.add_argument("--out", type=Path)
     confidence.add_argument("--final-test", action="store_true")
+    rules = commands.add_parser("rules", help="Every rule against compute, from tune.py results")
+    rules.add_argument("tuning", type=Path, help="tuning JSON from tune.py")
+    rules.add_argument("--out", type=Path)
+    rules.add_argument("--final-test", action="store_true")
     args = p.parse_args(argv)
-    plot_exits(args) if args.command == "exits" else plot_confidence(args)
+    {"exits": plot_exits, "confidence": plot_confidence, "rules": plot_rules}[args.command](args)
 
 
 if __name__ == "__main__":

@@ -6,7 +6,7 @@ Alex Furlich and Lena Fauntleroy, CS 445. Drafted with AI assistance (Claude) on
 
 **Research question:** Does adding an agreement or stability condition to confidence-threshold early exiting improve the tradeoff between accuracy and computation on Fashion-MNIST, as measured by macro-F1 on held-out test images?
 
-**Status (December 7, 2026):** the checkpoint has been submitted. Work is on main of [the repo](cs445-adaptive-recurrence/) in the class repository (Alex-Experimental-start has been merged). Phase A is done except training the five final seeds. Next: the stopping rules (step 9), then five seeds, tuning and the one-time test evaluation. The end product is a poster of results; process details are explained verbally at the session.
+**Status (December 7, 2026):** the checkpoint has been submitted. Work is on main of [the repo](cs445-adaptive-recurrence/) in the class repository (Alex-Experimental-start has been merged). Phase A is done except training the five final seeds. Steps 9–11 are done, including BEEM (December 7, 2026). Next: the freeze (step 12), then the one-time test evaluation. The end product is a poster of results; process details are explained verbally at the session.
 
 > **Test images are for one final evaluation only (step 13).** Score validation images during development.
 
@@ -78,6 +78,7 @@ Every adaptive rule may stop from exit 2 onward and uses exit 10 if it never tri
 - **Confidence + agreement is an adopted addition to the submitted plan.** The question asks about agreement *or* stability added to confidence, and the submitted rules don't test agreement that way. State this addition in the write-up. Kept on December 7, 2026, even though the checkpoint's next steps listed only patience and confidence + stability (likely an oversight there).
 - **Confidence + stability contains confidence only** as the case δ = 1. After tuning it can't lose on validation, so only a gain that holds on test counts.
 - **BEEM score:** add (exit weight × confidence) to S while the class is unchanged. When the class changes, reset S to the current exit's weighted confidence. Use each exit's validation accuracy as its weight.
+- **Differences from Bajpai & Hanawal (checked against the paper, December 7, 2026):** the score matches their eq. 2 and the weights their BEEM-A variant. We use one α shared by all exits and sweep it to hit each budget (their "classical" option, section 3.4), not their per-exit thresholds from eq. 3, which aim to beat the final layer rather than to meet a compute budget. Exit 1 adds to S but cannot stop an image, as with every rule here. Their exits are also trained with a distillation (KL) term and a cost-weighted loss; ours use the mean cross-entropy over exits. The weights are each seed's validation accuracies, frozen with the settings so test uses them unchanged.
 - **Difference from Kaya et al.:** when no exit triggers, they output the most confident exit. We use exit 10 so that "never stop" reproduces the last exit. State this in the write-up.
 
 ### 1.3 Definition of "helps"
@@ -223,9 +224,9 @@ All outputs are gitignored and regenerated with the README commands.
 - [x] Patience (rules.patience_exits)
 - [x] Confidence + agreement (rules.confidence_agreement_exits)
 - [x] Confidence + stability (rules.confidence_stability_exits)
-- [ ] BEEM (optional; do it last, after step 15, only if there is time)
+- [x] BEEM (rules.beem_exits; moved before the freeze on December 7, 2026, since a rule added after the test evaluation could only be reported as an afterthought)
 
-*Done when:* each rule works on saved logits and passes tests on hand-written examples with known exit points. (Met December 7, 2026: hand-written tests give known exit points for each rule; stability with δ = 1 equals confidence only; each rule on saved logits matches sequential inference; 92 of 92 tests pass.)
+*Done when:* each rule works on saved logits and passes tests on hand-written examples with known exit points. (Met December 7, 2026: hand-written tests give known exit points for each rule; stability with δ = 1 equals confidence only; each rule on saved logits matches sequential inference; 92 of 92 tests pass. BEEM added the same day: its test reproduces the worked example in the paper's Figure 1.)
 
 **First look, 30-epoch CNN seed 0 (validation only, settings not yet matched by compute):**
 
@@ -259,11 +260,35 @@ All outputs are gitignored and regenerated with the README commands.
 
 ### Step 11: Tune on validation
 
-- [ ] For each seed and rule, sweep the settings and build the compute vs. macro-F1 curve
-- [ ] At each budget, record the best setting, or the two neighboring settings and the interpolation weight between them
-- [ ] Mark real (non-interpolated) points on plots, especially for patience, which has only nine
+- [x] For each seed and rule, sweep the settings and build the compute vs. macro-F1 curve (tune.py)
+- [x] At each budget, record the best setting, or the two neighboring settings and the interpolation weight between them
+- [x] Mark real (non-interpolated) points on plots, especially for patience, which has only nine (plots.py rules)
 
-*Done when:* every seed, rule and budget has recorded settings, or is marked unreachable.
+*Done when:* every seed, rule and budget has recorded settings, or is marked unreachable. (Met December 7, 2026: all 5 seeds × 5 rules × 3 budgets have recorded settings and none is unreachable; results/tuning_val.json; 103 of 103 tests pass.)
+
+**How settings are recorded (decided December 7, 2026):**
+- Neighbors are adjacent settings in the grid. Compute never decreases as the threshold, patience or exit rises, so the pair that brackets a budget is unique.
+- Confidence + stability has one curve over the thresholds for each δ; the δ whose curve scores best at the budget is kept. Its δ = 1 curve is confidence only.
+- The weight w mixes the two settings so average compute equals the budget. Compute and accuracy of the mix are exact; macro-F1 is the same weighted average (an approximation). Step 13 applies the same two settings and w to test (tune.apply_recorded), so test compute will drift slightly from the budget.
+- A first version kept the best mix of *any* two settings (the upper envelope). It was dropped: at 80% it mixed q ≈ 0.975 (59% compute) with q ≈ 0.9999992 (near 100%), which matches neither the plan nor any single threshold.
+- Grids: thresholds 0.10–0.95 by 0.01, then 1 − 10^−k for k = 1.4 to 7.0 by 0.1; δ ∈ {0.01, 0.02, 0.03, 0.05, 0.075, 0.1, 0.15, 0.2, 0.3, 0.5, 1}; patience 1–9; BEEM α 0.02–10 by 0.02.
+
+**Validation results, five seeds (macro-F1 mean (SD); paired difference from confidence only, in macro-F1):**
+
+| Rule | 40% | 60% (primary) | 80% |
+|---|--:|--:|--:|
+| Confidence only | 0.9049 (0.0050) | 0.9092 (0.0048) | 0.9092 (0.0049) |
+| Confidence + agreement | −0.0003 (0.0002) | 0.0000 (0.0000) | 0.0000 (0.0000) |
+| Confidence + stability | +0.0000 (0.0000) | +0.0002 (0.0002) | +0.0000 (0.0000) |
+| Patience | −0.0202 (0.0023) | −0.0005 (0.0014) | +0.0002 (0.0007) |
+| BEEM | −0.0054 (0.0023) | +0.0004 (0.0011) | −0.0000 (0.0002) |
+| Fixed exit | −0.0144 (0.0042) | −0.0009 (0.0021) | −0.0001 (0.0009) |
+
+- No rule "helps" on validation under section 1.3. Confidence + stability's +0.0002 at 60% comes from two of five seeds and does not exceed its SD; by construction it can't be negative on validation.
+- Agreement adds almost nothing at the same threshold because confident exits nearly always agree with the previous exit. Where it does change the exit (low budgets, below about 35% compute), it is slightly worse. A likely reason, not yet checked: requiring agreement spends compute on images that were already right, so less is left for the rest at the same budget.
+- Patience and fixed exits are about 1.5–2 points worse at 40% but catch up by 60%, where accuracy has leveled off (see step 10).
+- BEEM is about half a point worse than confidence only at 40% (worse on all five seeds) and level at 60% and 80%. Its score accumulates from exit 1, whose accuracy (0.76) is far below the later exits', so it rewards agreeing with weak early exits; that is a likely reason, not yet checked.
+- Figure: results/figures/tuning_val_rules.png (macro-F1 against compute, and the paired difference from confidence only).
 
 ### Step 12: Freeze
 
@@ -327,7 +352,7 @@ The EEFP score (Kubaty et al.) needs no extra training. It is the AUROC of confi
 
 ## 6. Division of work
 
-The earlier Partner A / Partner B split was dropped (December 7, 2026). Work goes through the steps in order. BEEM is the last item of all: it is added to the steps 11–15 results only if time remains after the main analysis.
+The earlier Partner A / Partner B split was dropped (December 7, 2026). Work goes through the steps in order. BEEM was built before the freeze so it is part of the main comparison.
 
 ---
 
