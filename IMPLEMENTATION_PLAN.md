@@ -6,7 +6,7 @@ Alex Furlich and Lena Fauntleroy, CS 445. Drafted with AI assistance (Claude) on
 
 **Research question:** Does adding an agreement or stability condition to confidence-threshold early exiting improve the tradeoff between accuracy and computation on Fashion-MNIST, as measured by macro-F1 on held-out test images?
 
-**Status (November 22, 2026):** work is on the branch Alex-Experimental-start of [the repo](cs445-adaptive-recurrence/) in the class repository. Done: data split, multi-exit CNN (after the MLP failed the step-8 gate), multi-exit training with GPU and resumable CPU options. Still needed: saved per-exit outputs, compute accounting, baselines, stopping rules and the experiment workflow.
+**Status (December 7, 2026):** the checkpoint has been submitted. Work is on main of [the repo](cs445-adaptive-recurrence/) in the class repository (Alex-Experimental-start has been merged). Phase A is done except training the five final seeds. Next: the stopping rules (step 9), then five seeds, tuning and the one-time test evaluation. The end product is a poster of results; process details are explained verbally at the session.
 
 > **Test images are for one final evaluation only (step 13).** Score validation images during development.
 
@@ -75,7 +75,7 @@ Every adaptive rule may stop from exit 2 onward and uses exit 10 if it never tri
 | Confidence + stability | top probability ≥ q, and no class probability moved more than δ since the previous exit | q, δ |
 | BEEM (optional) | accumulated score S ≥ α | α |
 
-- **Confidence + agreement is an adopted addition to the submitted plan.** The question asks about agreement *or* stability added to confidence, and the submitted rules don't test agreement that way. State this addition in the write-up.
+- **Confidence + agreement is an adopted addition to the submitted plan.** The question asks about agreement *or* stability added to confidence, and the submitted rules don't test agreement that way. State this addition in the write-up. Kept on December 7, 2026, even though the checkpoint's next steps listed only patience and confidence + stability (likely an oversight there).
 - **Confidence + stability contains confidence only** as the case δ = 1. After tuning it can't lose on validation, so only a gain that holds on test counts.
 - **BEEM score:** add (exit weight × confidence) to S while the class is unchanged. When the class changes, reset S to the current exit's weighted confidence. Use each exit's validation accuracy as its weight.
 - **Difference from Kaya et al.:** when no exit triggers, they output the most confident exit. We use exit 10 so that "never stop" reproduces the last exit. State this in the write-up.
@@ -95,7 +95,7 @@ The primary budget is 60%. Results at 40% and 80% are secondary.
 - [x] Tag the current commit (tag eeg-archive on 5ede2af)
 - [x] Remove or archive the EEG code, its tests and its requirements
 - [x] Restore the AI-use statement in the README
-- [ ] Add the AI use behind Lena's commit 5ede2af (the Fashion-MNIST rewrite) to the README
+- [x] Add the AI use behind Lena's commit 5ede2af (the Fashion-MNIST rewrite) to the README (the existing ChatGPT statement covers it; confirmed December 7, 2026)
 - [x] Commit the cleanup (6fa96b1) and push the branch and tag to origin (Alex's fork)
 
 *Done when:* tests pass and only Fashion-MNIST code is active. (Tests pass: 18 of 18, November 22, 2026.)
@@ -129,10 +129,10 @@ The primary budget is 60%. Results at 40% and 80% are secondary.
 - [x] Commit and push the CNN
 - [x] Train for 30 epochs (decided by Alex, November 22, 2026)
 - [x] Two ways to train: GPU (--device auto picks cuda or mps; about 2 minutes per seed on Alex's Mac) and CPU for slower computers (--device cpu --threads 2, with --resume after an interruption)
-- [ ] Train all five final seeds on one computer and device (GPU and CPU numbers differ slightly for the same seed)
+- [ ] Train all five final seeds on one computer and device (GPU and CPU numbers differ slightly for the same seed). Decided December 7, 2026: Alex's Mac GPU (mps). Done in step 10.
 - [x] Commit and push the training options
 
-*Done when:* one seed trains and the time for five seeds can be estimated. (Met November 22, 2026: seed 0, 12 epochs, 15 seconds on a laptop CPU, so about 1 minute for five seeds; 34 of 34 tests pass. Early signal for step 8: validation macro-F1 is nearly flat across exits, 0.884 at exit 1, 0.891 at exit 2 and 0.888 at exit 10.)
+*Done when:* one seed trains and the time for five seeds can be estimated. (Met November 22, 2026 for the MLP. For the 30-epoch CNN: about 2 minutes per seed on Alex's Mac GPU, so about 10 minutes for five seeds.)
 
 ### Step 5: Save validation outputs
 
@@ -178,7 +178,7 @@ The primary budget is 60%. Results at 40% and 80% are secondary.
 ### Step 8: Decision gate
 
 - [x] Plot validation accuracy and macro-F1 by exit, using a 30-epoch CNN (plots.py exits → results/figures/exits_val.png, with the 12-epoch MLP and the logistic baseline for comparison). On the 30-epoch seed 0, exit 2 scores 0.811 and exit 10 0.906, so the gap (+9.5 pts) still passes the gate.
-- [ ] Decide together whether to keep the model (Alex: keep the CNN, November 22, 2026; Lena to confirm)
+- [x] Decide together whether to keep the model (keep the CNN; Alex November 22, Lena confirmed)
 - [x] Commit and push
 
 *Suggested criterion:* if exit 10 beats exit 2 by less than about 1 percentage point, try a second seed to confirm, then switch to a small 2D CNN before building further.
@@ -192,7 +192,7 @@ The primary budget is 60%. Results at 40% and 80% are secondary.
 
 Exits 2–10 agreed on 95–96% of images. Picking the best exit for every image would reach only 0.907, against 0.887–0.889 at exit 10.
 
-- [x] Decision: switch to the 2D CNN in section 1.1 (Alex, November 22, 2026; confirm with Lena)
+- [x] Decision: switch to the 2D CNN in section 1.1 (Alex, November 22, 2026; Lena confirmed)
 - [x] Rerun this gate on the CNN with two seeds before building steps 5 onward
 
 **CNN result (November 22, 2026, validation only, 12 epochs):** passed the gate.
@@ -223,7 +223,7 @@ All outputs are gitignored and regenerated with the README commands.
 - [ ] Patience
 - [ ] Confidence + agreement
 - [ ] Confidence + stability
-- [ ] BEEM (optional)
+- [ ] BEEM (optional; do it last, after step 15, only if there is time)
 
 *Done when:* each rule works on saved logits and passes tests on hand-written examples with known exit points.
 
@@ -304,13 +304,7 @@ The EEFP score (Kubaty et al.) needs no extra training. It is the AUROC of confi
 
 ## 6. Division of work
 
-| Who | Steps |
-|---|---|
-| Together | Decisions, 1–3, 8, 12, 13, 15, Phase C |
-| Partner A: model and experiments | 4, 5, 10, 14 |
-| Partner B: rules and analysis | 6, 7, 9, 11 |
-
-Partner B can develop against made-up logits while training is being built.
+The earlier Partner A / Partner B split was dropped (December 7, 2026). Work goes through the steps in order. BEEM is the last item of all: it is added to the steps 11–15 results only if time remains after the main analysis.
 
 ---
 
@@ -326,6 +320,8 @@ Partner B can develop against made-up logits while training is being built.
 ---
 
 ## 8. Corrections to the submitted document
+
+The submitted documents will not be revised; the final product is a poster. Mention these where relevant on the poster or verbally at the session.
 
 - [ ] **Fallback section:** change "1D CNN" to "2D CNN," remove "add Fashion-MNIST" (now circular) and change "participants" to "images." These are left over from the earlier activity-recognition plan.
 - [ ] **Page 13:** revise or remove "The five sources" table, which addresses the authors as "your project" and omits Xiao et al.
