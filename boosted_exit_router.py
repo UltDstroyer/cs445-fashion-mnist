@@ -63,7 +63,7 @@ def export_tree(estimator):
 
 def boosted_errors(bundle,features):
     """One ensemble prediction: initial mean plus residual corrections."""
-    result=np.broadcast_to(np.array(bundle["initial"]),(len(features),len(bundle["initial"]))).copy()
+    result=np.broadcast_to(np.asarray(bundle["initial"],dtype=np.float64),(len(features),len(bundle["initial"]))).copy()
     comparisons=np.zeros(len(features),dtype=np.int64)
     for tree in bundle["trees"]:
         values,counts=tree_values(tree,features)

@@ -1,0 +1,9 @@
+{
+  "tests_passed": 164,
+  "new_comparison_cases": 16,
+  "test_suite": "python -m pytest -q",
+  "official_test_files_blocked_during_tests": true,
+  "actual_inference_image_executions": 60000,
+  "comparison_official_test_access_attempts": 0,
+  "scope": "Synthetic conformance cases and reused development reporting data; no training or tuning"
+}

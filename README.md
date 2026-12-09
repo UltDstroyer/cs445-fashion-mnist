@@ -385,6 +385,31 @@ tree inference is about four times slower on the measured CPU workload. The
 models, selected policies, execution checks, plots and timing results are saved
 with the experiment.
 
+### Development-only stopping comparisons
+
+`compare_early_exit.py` compares the trained boosted selector with the actual
+confidence rule and scoring functions from `main`, on the same frozen CNNs and
+development images. Their source hashes are pinned in
+`main_baseline_reference.json`. It also checks never-stop and always-exit-2
+controls, reports paired disagreements, and distinguishes clothing accuracy from
+matching the earliest correct exit. No fitting or threshold tuning occurs.
+
+```sh
+python -m pytest -q
+python compare_early_exit.py --out-dir results/early_exit_comparison
+```
+
+The comparison verifies cached choices against actual inference on every
+development reporting image, at all three budgets and five seeds. A file-access
+guard blocks official Fashion-MNIST test files in both the comparison and the
+test suite. The new tests follow `main`'s minimum-exit, fallback, compute and
+sequential-inference checks, adding future-output independence, exact-exit
+diagnostics, paired errors and near-one confidence-threshold rounding cases.
+
+The [saved comparison](experiments/early_exit_comparison/README.md) includes exact
+metrics and provenance. Its reporting images were previously used in development;
+these are regression comparisons, not new independent benchmark results.
+
 ## Limitations
 
 Use multiple training seeds and hold out the test set when comparing model
