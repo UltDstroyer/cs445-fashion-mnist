@@ -307,6 +307,11 @@ EEG checkpoints cannot be evaluated with the current commands.
 
 ## Limitations
 
+An [optional learned exit-selector run](experimental/README.md) is available as
+`python -m experimental.learned_exit`. It **falls short of the standard
+confidence baseline** and is not the default. Its trained assets and full
+research history stay on the experiment branch; main keeps a compact runner.
+
 Use multiple training seeds and hold out the test set when comparing model
 settings. No trained accuracy is assumed from the architecture alone.
 
@@ -321,3 +326,5 @@ per-exit evaluation, compute accounting, the baselines and confidence sweep, the
 the patience, confidence + agreement, confidence + stability and BEEM rules, the EEFP
 score and confidence correctors, the freeze and final-evaluation scripts, the tuning on
 validation and the rule-comparison figure, and their tests.
+
+ChatGPT added the isolated optional learned-exit runtime and its focused tests.
