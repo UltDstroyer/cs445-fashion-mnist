@@ -378,6 +378,13 @@ boosting. Training that optional fallback requires `requirements-boosting.txt`;
 exported JSON models use NumPy for tree inference. Tree comparisons and latency
 are measured separately from multiply-add counts.
 
+The [completed staged fallback](experiments/boosted_exit_router/README.md) trains
+constant, 20-stump, 50-tree and 100-tree selectors. The 100-tree model nearly
+matches confidence stopping's accuracy at 60% compute, but its current Python
+tree inference is about four times slower on the measured CPU workload. The
+models, selected policies, execution checks, plots and timing results are saved
+with the experiment.
+
 ## Limitations
 
 Use multiple training seeds and hold out the test set when comparing model
