@@ -11,3 +11,6 @@ results/
 
 # The freeze (plan step 12) keeps its checkpoints under version control
 !frozen/checkpoints/*.pt
+
+# Reproducible learned-router experiment: compact trained routers are tracked.
+!experiments/exit_router/seed*/router.pt

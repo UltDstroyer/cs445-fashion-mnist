@@ -305,6 +305,64 @@ This project began as a recurrent-network experiment on EEG data. That code was
 removed from the working branch and is preserved at the git tag eeg-archive.
 EEG checkpoints cannot be evaluated with the current commands.
 
+## Experimental branch: predict an exit once
+
+`router.py` trains a small auxiliary model to choose the classifier's exit in
+advance. By default the CNN runs through exit 2, the router predicts the chance
+that each candidate exit (2–10) will be correct, and it chooses the exit minimizing
+`predicted error + penalty * compute`. The CNN then continues directly to that
+exit, reusing the prefix and skipping unneeded classifier heads. The router is
+called once per image; it never inspects future exits or labels during inference.
+`--probe-exit 0` chooses from the stem alone, before any classifier head runs.
+
+Training still needs examples of what later exits would do: one full pass of the
+frozen backbone produces these supervision targets. Its weights remain fixed.
+The router reads 4×4 spatially pooled prefix features plus the probe exit's class
+probabilities (when a probe is used), through a 64-unit MLP. Binary cross-entropy
+trains one correctness prediction per candidate exit, allowing deeper exits to
+become worse as well as better. This is a predictor, not knowledge of the ideal
+exit: its choices can be wrong.
+
+```sh
+python router.py train --checkpoints frozen/checkpoints/cnn_final_seed0.pt frozen/checkpoints/cnn_final_seed1.pt frozen/checkpoints/cnn_final_seed2.pt frozen/checkpoints/cnn_final_seed3.pt frozen/checkpoints/cnn_final_seed4.pt --device cpu --threads 2 --out-dir results/exit_router_reproduction
+```
+
+The original 6,000 validation images are split, stratified with fixed seeds, into
+3,000 router-fitting, 1,500 policy-tuning and 1,500 reporting images. The router
+uses a fixed 50-epoch schedule. For each compute budget, its penalty and the
+confidence and fixed-exit baselines are selected using only the tuning images,
+then applied unchanged to the reporting images. All use the same partitions.
+These are **validation-only exploratory results**: the backbone's epoch was
+selected on the original validation set. The official test evaluation and the
+existing frozen experiment remain separate.
+
+Compute includes the prefix, router, probe head and selected head, counting each
+once. It uses the same multiply-add convention as the existing experiment;
+pooling, activations, normalization and scheduling overhead are excluded.
+Policies are real settings under the tuning budget: no interpolation of macro-F1.
+They can use less compute than the budget, and report compute can drift, so read
+the measured compute beside every score. Multiply-add savings do not establish a
+latency improvement.
+
+Each run saves `<out-dir>/seedN/router.pt` and `report.json`, with
+the backbone hash, partition image IDs, selected policies, training loss, exact
+metrics, exit histograms and a check that actual routed inference reproduces the
+cached exits and predictions. `summary.json` combines the seeds. Existing runs
+are not overwritten; use `--out-dir` for another experiment. The first five-seed
+run and trained selectors are included in `experiments/exit_router/`; see its
+[report](experiments/exit_router/README.md) for results and limitations. This first
+selector trails confidence-based stopping on average.
+
+To route new images, save float32 images shaped `[N,1,28,28]`, scaled to `[0,1]`,
+in `images.npy`:
+
+```sh
+python router.py predict --router experiments/exit_router/seed0/router.pt --images images.npy --budget 0.6
+```
+
+This writes predictions and the chosen exit for each image. No labels are needed.
+If relocating the backbone checkpoint, pass `--backbone`; its hash must match.
+
 ## Limitations
 
 Use multiple training seeds and hold out the test set when comparing model
@@ -321,3 +379,6 @@ per-exit evaluation, compute accounting, the baselines and confidence sweep, the
 the patience, confidence + agreement, confidence + stability and BEEM rules, the EEFP
 score and confidence correctors, the freeze and final-evaluation scripts, the tuning on
 validation and the rule-comparison figure, and their tests.
+
+ChatGPT added the experimental one-shot exit router, training and inference
+commands, separate validation partitions, comparison reports, and router tests.

@@ -1,0 +1,90 @@
+{
+  "experiment": "one-shot exit router",
+  "split": "validation only",
+  "warning": "Report images are held out from router fitting and tuning, but were used for backbone checkpoint selection. Policies are under budget on tuning; achieved report compute may differ. No test evaluation.",
+  "seeds": [
+    "0",
+    "1",
+    "2",
+    "3",
+    "4"
+  ],
+  "summary": {
+    "0.4": {
+      "router": {
+        "macro_f1_mean": 0.8980633003531928,
+        "macro_f1_sd": 0.00572925406763353,
+        "compute_mean": 0.39873131637398906,
+        "paired_difference_vs_confidence_mean": -0.003760615669071643,
+        "paired_difference_vs_confidence_sd": 0.006572021648154301
+      },
+      "confidence": {
+        "macro_f1_mean": 0.9018239160222642,
+        "macro_f1_sd": 0.005113743332706764,
+        "compute_mean": 0.3849059961467192,
+        "paired_difference_vs_confidence_mean": 0.0,
+        "paired_difference_vs_confidence_sd": 0.0
+      },
+      "fixed": {
+        "macro_f1_mean": 0.8884812301860178,
+        "macro_f1_sd": 0.005196969901163363,
+        "compute_mean": 0.376011486212863,
+        "paired_difference_vs_confidence_mean": -0.013342685836246626,
+        "paired_difference_vs_confidence_sd": 0.006064936928452344
+      }
+    },
+    "0.6": {
+      "router": {
+        "macro_f1_mean": 0.9058217490823814,
+        "macro_f1_sd": 0.0044176826301064575,
+        "compute_mean": 0.5599744387586055,
+        "paired_difference_vs_confidence_mean": -0.002286755596956347,
+        "paired_difference_vs_confidence_sd": 0.0018767523813426035
+      },
+      "confidence": {
+        "macro_f1_mean": 0.9081085046793376,
+        "macro_f1_sd": 0.004522956511148741,
+        "compute_mean": 0.5185218971885777,
+        "paired_difference_vs_confidence_mean": 0.0,
+        "paired_difference_vs_confidence_sd": 0.0
+      },
+      "fixed": {
+        "macro_f1_mean": 0.9087228545120825,
+        "macro_f1_sd": 0.0026228406498266547,
+        "compute_mean": 0.583823583551154,
+        "paired_difference_vs_confidence_mean": 0.0006143498327448205,
+        "paired_difference_vs_confidence_sd": 0.0029280544985790073
+      }
+    },
+    "0.8": {
+      "router": {
+        "macro_f1_mean": 0.9058212524600482,
+        "macro_f1_sd": 0.004417057026027922,
+        "compute_mean": 0.5773288978880585,
+        "paired_difference_vs_confidence_mean": -0.0029755351297477083,
+        "paired_difference_vs_confidence_sd": 0.0018430831848362768
+      },
+      "confidence": {
+        "macro_f1_mean": 0.9087967875897958,
+        "macro_f1_sd": 0.0044764950793065115,
+        "compute_mean": 0.5878584633508817,
+        "paired_difference_vs_confidence_mean": 0.0,
+        "paired_difference_vs_confidence_sd": 0.0
+      },
+      "fixed": {
+        "macro_f1_mean": 0.9082705782320689,
+        "macro_f1_sd": 0.0038513140073724045,
+        "compute_mean": 0.729292051687958,
+        "paired_difference_vs_confidence_mean": -0.0005262093577269589,
+        "paired_difference_vs_confidence_sd": 0.00131197587971624
+      }
+    }
+  },
+  "reports": {
+    "0": "seed0/report.json",
+    "1": "seed1/report.json",
+    "2": "seed2/report.json",
+    "3": "seed3/report.json",
+    "4": "seed4/report.json"
+  }
+}
