@@ -103,8 +103,17 @@ def costs_for_booster(profile,bundle):
 
 
 def exits_from_errors(errors,costs,setting):
+    """Use an early near-best margin choice or the existing error-plus-cost rule."""
     if "force" in setting:
         return np.full(len(errors),setting["force"],dtype=np.int64)
+    if "margin" in setting:
+        margin=float(setting["margin"])
+        values=np.asarray(errors,dtype=np.float64)
+        if ("penalty" in setting or not np.isfinite(margin) or margin<0 or values.ndim!=2
+                or values.shape[1]!=len(CANDIDATES) or not np.isfinite(values).all()):
+            raise ValueError("margin must be finite and nonnegative, with one finite error per candidate")
+        eligible=values<=values.min(-1,keepdims=True)+margin
+        return np.array(CANDIDATES)[eligible.argmax(-1)]
     return np.array(CANDIDATES)[(errors+setting["penalty"]*costs[None,:]).argmin(-1)]
 
 
@@ -273,6 +282,8 @@ def predict_images(args):
     if file_sha256(args.backbone)!=bundle['backbone_hash']:
         raise ValueError('model belongs to a different backbone')
     selected=json.loads(args.selection.read_text())
+    if selected.get('model_sha256') is not None and file_sha256(args.model)!=selected['model_sha256']:
+        raise ValueError('selected policy belongs to a different exit-selector model')
     saved=torch.load(args.backbone,weights_only=True,map_location='cpu')
     backbone=build_model(saved['model_config']).eval()
     backbone.load_state_dict(saved['model_state'])

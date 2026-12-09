@@ -410,6 +410,29 @@ The [saved comparison](experiments/early_exit_comparison/README.md) includes exa
 metrics and provenance. Its reporting images were previously used in development;
 these are regression comparisons, not new independent benchmark results.
 
+### Earlier near-best exit with a compute ceiling
+
+The boosted predictor also supports `{"margin": epsilon}`: choose the earliest
+candidate whose predicted error is no more than epsilon above the best predicted
+error. Epsilon zero picks the minimum predicted error, breaking ties earlier;
+larger values can only move the decision earlier. CNN and tree weights are reused.
+
+`margin_exit_study.py` selects epsilon on tuning images, then freezes it before
+development reporting. It compares the new margin rule, the existing cost-penalty
+rule and confidence stopping as **deterministic policies under compute ceilings**.
+No mixture fills unused budget. The old matched-budget policies are retained as
+before/after controls. Use a fresh directory to reproduce:
+
+```sh
+python margin_exit_study.py tune --out-dir results/early_exit_margin_reproduction
+python margin_exit_study.py report --out-dir results/early_exit_margin_reproduction
+```
+
+See the [margin-rule results and prediction command](experiments/early_exit_margin/README.md).
+The selected margin files work with the existing `boosted_exit_router.py predict`
+command and are bound to the frozen predictor by SHA-256. The official test-file
+guard remains active during tuning, reporting and the test suite.
+
 ## Limitations
 
 Use multiple training seeds and hold out the test set when comparing model

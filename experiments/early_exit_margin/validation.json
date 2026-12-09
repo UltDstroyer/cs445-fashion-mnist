@@ -1,0 +1,10 @@
+{
+  "tests_passed": 177,
+  "new_margin_cases": 13,
+  "command": "python -m pytest -q",
+  "frozen_predictors_retrained": false,
+  "policies_selected_on": "tuning only",
+  "official_test_access_attempts_during_report": 0,
+  "actual_inference_image_executions": 90000,
+  "new_policy_prediction_smoke_check": "passed"
+}
