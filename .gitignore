@@ -14,3 +14,7 @@ results/
 
 # Reproducible learned-router experiment: compact trained routers are tracked.
 !experiments/exit_router/seed*/router.pt
+
+# Fresh study checkpoints and trained selectors; resume state stays local.
+!experiments/router_study/seed*/backbone.pt
+!experiments/router_study/seed*/*_router.pt

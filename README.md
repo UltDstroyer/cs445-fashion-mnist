@@ -363,6 +363,21 @@ python router.py predict --router experiments/exit_router/seed0/router.pt --imag
 This writes predictions and the chosen exit for each image. No labels are needed.
 If relocating the backbone checkpoint, pass `--backbone`; its hash must match.
 
+### Controlled follow-up experiments
+
+`router_study_data.py` and `router_study.py` test cost-aware exit-choice training,
+prefix history, fewer candidate exits and more independent selector-training
+data, separately and together. They train five fresh backbones with disjoint
+CNN-fitting, selector-fitting, tuning and reporting partitions, and compare
+actual predictions at matched expected compute. See the
+[study protocol and results](experiments/router_study/README.md).
+
+When the frozen neural success criterion fails, `boosted_exit_router.py` starts
+a separate staged selector from a constant reference through shallow residual
+boosting. Training that optional fallback requires `requirements-boosting.txt`;
+exported JSON models use NumPy for tree inference. Tree comparisons and latency
+are measured separately from multiply-add counts.
+
 ## Limitations
 
 Use multiple training seeds and hold out the test set when comparing model
