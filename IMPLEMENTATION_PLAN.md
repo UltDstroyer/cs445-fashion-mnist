@@ -307,6 +307,12 @@ All outputs are gitignored and regenerated with the README commands.
 - The five trained correctors and the five network checkpoints (cnn_final_seed0–4). The test outputs must come from these checkpoints.
 - final.py, the step 13 evaluation: it applies the frozen settings without retuning and compares every rule with confidence only on the same test images.
 
+**Lena's learned exit selector (merged December 9, 2026, commit e5b09fc; tag freeze-2):** an optional, separate run in experimental/. It chooses an exit once, at exit 2, using boosted trees that predict each later exit's error, plus a margin that favors earlier exits. It is not part of the frozen comparison and does not enter step 13:
+- It uses its own five CNNs and its own 48k/8k/2k/2k split of the training images (experiment branch, commit f85599c), not the frozen checkpoints or split seed 7. Its settings are pinned there by SHA-256.
+- Its reporting images were already used in development, and it never opens the test split.
+- Its result at the 60% ceiling (from its README): macro-F1 0.9095 at 51.7% compute, against 0.9096 at 48.9% for confidence stopping on the same CNNs. It falls short (tied accuracy, more compute). Its confidence reference was tuned as a compute ceiling, not by grid-neighbor interpolation, so it can't be compared directly with the table in step 11.
+- Checked December 9, 2026: the merge changes only README.md, experimental/ and tests/test_learned_exit.py; every file in frozen/MANIFEST.json still matches; 128 of 128 tests pass. The step-12 freeze still holds, so frozen/ was not rebuilt. The tag freeze-2 marks the commit where the selector was fixed, before any test results were seen.
+
 Analyses still to be written for section 5 (per-class F1, calibration, exit histograms, examples, latency) describe the frozen rules; they must not change any frozen setting or the definition of "helps." The validation-to-test gap and test compute are already computed by final.py.
 
 ### Step 13: Evaluate on test once
