@@ -6,7 +6,7 @@ Alex Furlich and Lena Fauntleroy, CS 445. Drafted with AI assistance (Claude) on
 
 **Research question:** Does adding an agreement or stability condition to confidence-threshold early exiting improve the tradeoff between accuracy and computation on Fashion-MNIST, as measured by macro-F1 on held-out test images?
 
-**Status (December 7, 2026):** the checkpoint has been submitted. Work is on main of [the repo](cs445-adaptive-recurrence/) in the class repository (Alex-Experimental-start has been merged). Phase A is done except training the five final seeds. Steps 9–11 are done, including BEEM and the EEFP confidence corrector (December 7, 2026). The freeze (step 12) was made on December 7, 2026 (tag freeze). Next: the one-time test evaluation (step 13). The end product is a poster of results; process details are explained verbally at the session.
+**Status (December 9, 2026):** the checkpoint has been submitted. Work is on main of [the repo](cs445-adaptive-recurrence/) in the class repository (Alex-Experimental-start has been merged). Phase A is done except training the five final seeds. Steps 9–11 are done, including BEEM and the EEFP confidence corrector (December 7, 2026). The freeze (step 12) was made on December 7, 2026 (tag freeze). The one-time test evaluation (step 13) was run on December 9, 2026. Next: latency (step 14). The end product is a poster of results; process details are explained verbally at the session.
 
 > **Test images are for one final evaluation only (step 13).** Score validation images during development.
 
@@ -317,11 +317,29 @@ Analyses still to be written for section 5 (per-class F1, calibration, exit hist
 
 ### Step 13: Evaluate on test once
 
-- [ ] Run all seeds together with the frozen settings
-- [ ] Save test logits so that plots can be rebuilt without another run
-- [ ] Report the compute reached on test, which will differ slightly from the target
+- [x] Run all seeds together with the frozen settings (December 9, 2026, on the Mac GPU; final.py verified the manifest first)
+- [x] Save test logits so that plots can be rebuilt without another run (results/cnn_final_seed0–4_test_outputs.npz; results/final_test.json)
+- [x] Report the compute reached on test, which will differ slightly from the target (40.0–40.5%, 60.0–60.6%, 80.0–80.2%)
 
-*Done when:* results are saved. Do not retune afterward.
+*Done when:* results are saved. Do not retune afterward. (Met December 9, 2026. Lena's learned exit selector was left out; see step 12.)
+
+**Test results, five seeds (macro-F1 mean (SD); paired difference from confidence only):**
+
+| Rule | 40% | 60% (primary) | 80% |
+|---|--:|--:|--:|
+| Confidence only | 0.8945 (0.0039) | 0.8984 (0.0038) | 0.8986 (0.0039) |
+| Confidence + agreement | −0.0001 (0.0002) | −0.0000 (0.0000) | +0.0000 (0.0000) |
+| Confidence + stability | −0.0001 (0.0001) | −0.0000 (0.0002) | +0.0000 (0.0000) |
+| Patience | −0.0168 (0.0006) | −0.0001 (0.0005) | +0.0005 (0.0004), helps |
+| BEEM | −0.0032 (0.0015) | +0.0004 (0.0007) | −0.0001 (0.0001) |
+| EEFP corrector | **+0.0033 (0.0007), helps** | +0.0002 (0.0002) | +0.0000 (0.0000) |
+| Fixed exit | −0.0122 (0.0028) | +0.0001 (0.0020) | +0.0006 (0.0009) |
+
+- Answer to the research question: no. Neither agreement nor stability helps at any budget; both are within 0.0001 of confidence only.
+- No rule helps at the primary 60% budget.
+- The EEFP corrector helps at 40% on test, as it did on validation (+0.33 points, against +0.39 on validation). It is a learned rule, reported separately (section 1.2).
+- Patience meets the definition at 80% by a hair (+0.0005 against an SD of 0.0004). This is a secondary budget, the gain is 0.05 points, and validation showed +0.0002 (0.0007), so treat it as noise that passed the test, not a finding.
+- Test macro-F1 is about 1 point lower than validation for confidence only at every budget (gap −0.010 to −0.011); compute reached on test is within 0.6 points of each budget.
 
 ### Step 14: Measure latency
 
