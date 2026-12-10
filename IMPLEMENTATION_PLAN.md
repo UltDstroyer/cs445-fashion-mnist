@@ -6,7 +6,7 @@ Alex Furlich and Lena Fauntleroy, CS 445. Drafted with AI assistance (Claude) on
 
 **Research question:** Does adding an agreement or stability condition to confidence-threshold early exiting improve the tradeoff between accuracy and computation on Fashion-MNIST, as measured by macro-F1 on held-out test images?
 
-**Status (December 9, 2026):** the checkpoint has been submitted. Work is on main of [the repo](cs445-adaptive-recurrence/) in the class repository (Alex-Experimental-start has been merged). Phase A is done except training the five final seeds. Steps 9–11 are done, including BEEM and the EEFP confidence corrector (December 7, 2026). The freeze (step 12) was made on December 7, 2026 (tag freeze). The one-time test evaluation (step 13) was run on December 9, 2026. Next: latency (step 14). The end product is a poster of results; process details are explained verbally at the session.
+**Status (December 9, 2026):** the checkpoint has been submitted. Work is on main of [the repo](cs445-adaptive-recurrence/) in the class repository (Alex-Experimental-start has been merged). Phase A is done except training the five final seeds. Steps 9–11 are done, including BEEM and the EEFP confidence corrector (December 7, 2026). The freeze (step 12) was made on December 7, 2026 (tag freeze). The one-time test evaluation (step 13) was run on December 9, 2026. Latency (step 14) was measured the same day. Next: analysis and write-up (step 15). The end product is a poster of results; process details are explained verbally at the session.
 
 > **Test images are for one final evaluation only (step 13).** Score validation images during development.
 
@@ -343,11 +343,30 @@ Analyses still to be written for section 5 (per-class F1, calibration, exit hist
 
 ### Step 14: Measure latency
 
-- [ ] Time true sequential inference on CPU, one image at a time
-- [ ] Repeat the timings and report their spread
-- [ ] Confirm the exits match those computed from saved logits
+- [x] Time true sequential inference on CPU, one image at a time (latency.py; 1 thread, the same 1,000 test images for every seed, Apple M5 Max, December 9, 2026)
+- [x] Repeat the timings and report their spread (5 timed passes in random order after a warm-up)
+- [x] Confirm the exits match those computed from saved logits (all 215,000 timed image runs match the frozen rules on both the saved Mac-GPU test logits and a CPU forward pass)
 
-*Done when:* latency is reported separately from multiply-adds.
+*Done when:* latency is reported separately from multiply-adds. (Met December 9, 2026: results/latency.json; 139 of 139 tests pass.)
+
+**CPU latency, ms per image, mean over five seeds** (SD across seeds was at most 0.004 ms and SD across passes at most 0.002 ms). Each budget mixes its two frozen settings with the frozen weight w.
+
+| | 40% | 60% (primary) | 80% |
+|---|--:|--:|--:|
+| Fixed exit | 0.128 | 0.174 | 0.219 |
+| Confidence only | 0.230 | 0.341 | 0.447 |
+| Confidence + agreement | 0.233 | 0.347 | 0.455 |
+| Confidence + stability | 0.235 | 0.352 | 0.460 |
+| Patience | 0.247 | 0.368 | 0.486 |
+| BEEM | 0.246 | 0.378 | 0.498 |
+| EEFP corrector | 0.269 | 0.405 | 0.525 |
+
+References: full model in one pass with all ten heads 0.426 ms; fixed exit 10 (blocks and one head) 0.265 ms; sequential inference that never stops early (checks every head, no rule work) 0.505 ms.
+
+- Multiply-adds do not predict latency at batch size 1 on a CPU. The ten heads are 0.06% of multiply-adds but take about 0.16 ms (full model 0.426 against exit 10 alone 0.265 ms), and the step-by-step loop adds about another 0.08 ms. Small per-step costs dominate.
+- So adaptive rules save time only against sequential inference that checks every head: confidence only at 60% takes 68% of never-stop time. Against plain exit 10, every adaptive rule is slower at 60% and 80% (confidence only 1.29× and 1.69×). At 40%, every rule except the EEFP corrector (1.02×) is faster.
+- Among the rules, the ordering follows their extra work: agreement and stability add 1–3% to confidence only, patience and BEEM 7–11%, and the EEFP corrector 17–19% (its small MLPs run in numpy at every exit).
+- These times come from a Python implementation on one computer. A compiled or batched version would shrink the overheads, so this table describes this implementation, not the rules in general.
 
 ### Step 15: Analyze and write up
 

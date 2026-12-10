@@ -248,6 +248,17 @@ settings without retuning, and writes results/final_test.json (never
 overwritten): macro-F1, compute reached on test, the paired difference from
 confidence only, whether each rule helps, and the validation-to-test gap.
 
+## Latency (plan step 14)
+
+    .venv/bin/python latency.py
+
+latency.py times true sequential inference on the CPU (one thread, one image at
+a time) for every frozen rule, seed and budget, on a fixed sample of 1,000 test
+images with 5 timed passes. Nothing is scored or tuned. It checks that every
+image stops at the same exit as the frozen rule applied to the saved test logits,
+and writes results/latency.json (never overwritten). Timings depend on the
+computer; the reported ones are from an Apple M5 Max.
+
 ## Figures
 
     .venv\Scripts\python.exe plots.py exits --series "CNN=results/multi_exit_val_outputs.npz" --logistic results/logistic_val_outputs.npz
@@ -294,6 +305,7 @@ are not Fashion-MNIST benchmark results.
 - corrector.py: EEFP stopping targets and score, and the confidence correctors.
 - tune.py: tunes every rule on validation and records its settings at each budget.
 - freeze.py and final.py: the freeze (step 12) and the one-time test evaluation (step 13).
+- latency.py: CPU timing of sequential inference for the frozen rules (step 14).
 - sweep.py: fixed exits, never-stop check, confidence sweep and a sample of
   predictions to inspect.
 - plots.py: figures (with CSV tables) from saved validation outputs.
@@ -326,5 +338,7 @@ per-exit evaluation, compute accounting, the baselines and confidence sweep, the
 the patience, confidence + agreement, confidence + stability and BEEM rules, the EEFP
 score and confidence correctors, the freeze and final-evaluation scripts, the tuning on
 validation and the rule-comparison figure, and their tests.
+
+Claude (Anthropic) wrote the CPU latency measurement (latency.py) and its tests.
 
 ChatGPT added the isolated optional learned-exit runtime and its focused tests.
